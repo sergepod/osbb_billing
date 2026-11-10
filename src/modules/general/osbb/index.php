@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbCharge();
+        $osbb = new OsbbReports();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -49,6 +49,11 @@ if (cfr('OSBB')) {
                 }
             }
 
+            if (ubRouting::checkGet('receipt')) {
+                // квитанция в PDF: при успехе работа завершается внутри метода
+                $errors[] = $osbb->sendReceiptPdf($login, ubRouting::get('receipt'));
+            }
+
             if ($canEdit and ubRouting::checkGet('deleteowner')) {
                 $osbb->deleteOwner($login, ubRouting::get('deleteowner', 'int'));
                 ubRouting::nav($osbb::URL_ME . '&username=' . $login);
@@ -61,7 +66,7 @@ if (cfr('OSBB')) {
             show_window(__('OSBB premise') . ': ' . htmlspecialchars($login, ENT_QUOTES, 'UTF-8'), $osbb->renderPremiseCard($login, $formValues));
             $ledger = $osbb->renderLedger($login);
             if (!empty($ledger)) {
-                show_window(__('Charges and payments'), $ledger);
+                show_window(__('Charges and payments'), $osbb->renderReceiptLinks($login) . $ledger);
             }
         } elseif ($action == 'register') {
             // регистрация нового помещения
@@ -117,6 +122,12 @@ if (cfr('OSBB')) {
             } else {
                 show_error(__('Access denied'));
             }
+        } elseif ($action == 'reports') {
+            // отчёты
+            $reportBody = $osbb->renderReports(ubRouting::get('report'), ubRouting::get('agentid', 'int'), ubRouting::get('period'),
+                    ubRouting::get('months'), ubRouting::get('minsum'), (ubRouting::get('export') == 'csv'));
+            show_window('', $osbb->renderControls());
+            show_window(__('OSBB reports'), $reportBody);
         } elseif ($action == 'paylog') {
             // журнал запросов банка
             show_window('', $osbb->renderControls());

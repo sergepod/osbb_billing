@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS `osbb_charges` (
   `admin` varchar(50) NOT NULL DEFAULT '',
   `regular_key` varchar(70) DEFAULT NULL,
   `applied` tinyint(1) NOT NULL DEFAULT '0',
+  `cancelled` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `regular_key` (`regular_key`),
   KEY `login` (`login`),
@@ -166,3 +167,20 @@ CREATE OR REPLACE VIEW `op_customers` AS
   LEFT JOIN `op_denied` ON `users`.`login` = `op_denied`.`login`
   LEFT JOIN `osbb_premises` ON `users`.`login` = `osbb_premises`.`login`
   WHERE `op_denied`.`login` IS NULL;
+
+-- признак «отменено»: ставится отменённому начислению и его сторнирующей строке,
+-- чтобы они не показывались в квитанции и в отчёте по начислениям
+SET @osbb_col := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'osbb_charges' AND column_name = 'cancelled');
+SET @osbb_sql := IF(@osbb_col = 0,
+  'ALTER TABLE `osbb_charges` ADD COLUMN `cancelled` tinyint(1) NOT NULL DEFAULT 0',
+  'SELECT 1');
+PREPARE osbb_stmt FROM @osbb_sql;
+EXECUTE osbb_stmt;
+DEALLOCATE PREPARE osbb_stmt;
+
+-- обновление с предыдущей версии: пометить уже отменённые начисления
+UPDATE `osbb_charges` SET `cancelled` = 1
+  WHERE `cancelled` = 0 AND `type` = 'regular' AND `regular_key` IS NULL;
+UPDATE `osbb_charges` SET `cancelled` = 1
+  WHERE `cancelled` = 0 AND `type` = 'recalc' AND `note` REGEXP ' #[0-9]+$';

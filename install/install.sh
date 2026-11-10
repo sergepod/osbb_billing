@@ -50,6 +50,15 @@ OSBB_ACCOUNT_MIN_LENGTH=4
 OSBB_ACCOUNT_MAX_LENGTH=12
 EOF
 fi
+if ! grep -q "^OSBB_PAY_URL" "$ALTER"; then
+    cat >> "$ALTER" <<'EOF'
+;Адрес страницы оплаты для QR-кода в квитанции ОСББ. Пусто — QR-код не печатается.
+;Подставляются {ACCOUNT} — номер лицевого счёта, {AGENT} — ID ОСББ, {SUM} — сумма долга.
+OSBB_PAY_URL=""
+;Дополнительная строка внизу квитанции ОСББ
+OSBB_RECEIPT_NOTE=""
+EOF
+fi
 
 PLUGINS="$UB_DIR/config/plugins.ini"
 if ! grep -q "^\[osbb\]" "$PLUGINS"; then

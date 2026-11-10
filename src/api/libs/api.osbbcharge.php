@@ -90,6 +90,20 @@ class OsbbCharge extends Osbb {
     }
 
     /**
+     * Показывает ставку: два знака после точки, больше — только если они значащие
+     *
+     * @param string $rate
+     *
+     * @return string
+     */
+    public static function rateStr($rate) {
+        $text = rtrim(rtrim(number_format((float) $rate, 4, '.', ''), '0'), '.');
+        $dot = strpos($text, '.');
+        $decimals = ($dot === false) ? 0 : strlen($text) - $dot - 1;
+        return (($decimals < 2) ? number_format((float) $rate, 2, '.', '') : $text);
+    }
+
+    /**
      * Переводит копейки в строку с двумя знаками
      *
      * @param int $cents
@@ -561,11 +575,11 @@ class OsbbCharge extends Osbb {
         if (!empty($rows)) {
             foreach ($rows as $each) {
                 $cents = self::parseMoneyCents($each['amount']);
-                nr_query("INSERT INTO `" . self::TABLE_CHARGES . "` (`period`,`agentid`,`login`,`type`,`base`,`rate`,`amount`,`note`,`created`,`admin`,`regular_key`,`applied`) VALUES ("
+                nr_query("INSERT INTO `" . self::TABLE_CHARGES . "` (`period`,`agentid`,`login`,`type`,`base`,`rate`,`amount`,`note`,`created`,`admin`,`regular_key`,`applied`,`cancelled`) VALUES ("
                         . $this->q($period) . "," . $this->q($agentId) . "," . $this->q($each['login']) . ",'recalc'," . $this->q($each['base']) . ","
                         . $this->q($each['rate']) . "," . $this->q(self::centsToStr(-$cents)) . "," . $this->q(__('Charge cancelled') . ' #' . $each['id']) . ","
-                        . $this->q($now) . "," . $this->q($admin) . ",NULL,0)");
-                nr_query("UPDATE `" . self::TABLE_CHARGES . "` SET `regular_key`=NULL WHERE `id`=" . $this->q($each['id']));
+                        . $this->q($now) . "," . $this->q($admin) . ",NULL,0,1)");
+                nr_query("UPDATE `" . self::TABLE_CHARGES . "` SET `regular_key`=NULL, `cancelled`=1 WHERE `id`=" . $this->q($each['id']));
             }
         }
         nr_query("UPDATE `" . self::TABLE_PERIODS . "` SET `status`='open', `charged_at`=NULL, `admin`=" . $this->q($admin) . " WHERE `id`=" . $this->q($periodRow['id']));
@@ -746,8 +760,8 @@ class OsbbCharge extends Osbb {
             $first = $this->findRate($rates, $categoryId, 1, $today);
             $upper = $this->findRate($rates, $categoryId, 2, $today);
             $cells = wf_TableCell($this->h($category['name']));
-            $cells .= wf_TableCell(empty($first) ? '—' : $this->h(rtrim(rtrim($first['rate'], '0'), '.')) . ' (' . __('from') . ' ' . substr($first['date_from'], 0, 7) . ')');
-            $cells .= wf_TableCell(empty($upper) ? '—' : $this->h(rtrim(rtrim($upper['rate'], '0'), '.')) . ' (' . __('from') . ' ' . substr($upper['date_from'], 0, 7) . ')');
+            $cells .= wf_TableCell(empty($first) ? '—' : $this->h(self::rateStr($first['rate'])) . ' (' . __('from') . ' ' . substr($first['date_from'], 0, 7) . ')');
+            $cells .= wf_TableCell(empty($upper) ? '—' : $this->h(self::rateStr($upper['rate'])) . ' (' . __('from') . ' ' . substr($upper['date_from'], 0, 7) . ')');
             $rows .= wf_TableRow($cells, 'row5');
         }
         $result .= wf_TableBody($rows, '100%', '0', '');
@@ -775,7 +789,7 @@ class OsbbCharge extends Osbb {
                 $cells = wf_TableCell(substr($each['date_from'], 0, 7));
                 $cells .= wf_TableCell($this->h(isset($this->categories[$each['category_id']]) ? $this->categories[$each['category_id']]['name'] : $each['category_id']));
                 $cells .= wf_TableCell($scopes[$this->rateScope($each)]);
-                $cells .= wf_TableCell($this->h(rtrim(rtrim($each['rate'], '0'), '.')));
+                $cells .= wf_TableCell($this->h(self::rateStr($each['rate'])));
                 $actions = '';
                 if ($canEdit) {
                     $actions = wf_JSAlert(self::URL_ME . '&action=rates&agentid=' . $agentId . '&deleterate=' . $each['id'], web_delete_icon(), $this->messages->getDeleteAlert());
@@ -848,7 +862,7 @@ class OsbbCharge extends Osbb {
                     if ($line['error'] !== '') {
                         $cells .= wf_TableCell(wf_tag('span', false, '', 'style="color:#b00000;"') . $this->h($line['error']) . wf_tag('span', true), '', '', '', 2);
                     } else {
-                        $cells .= wf_TableCell($this->h(rtrim(rtrim($line['rate'], '0'), '.')));
+                        $cells .= wf_TableCell($this->h(self::rateStr($line['rate'])));
                         $cells .= wf_TableCell(self::centsToStr($line['cents']));
                     }
                     $rows .= wf_TableRow($cells, 'row5');
@@ -878,7 +892,7 @@ class OsbbCharge extends Osbb {
                     $cells .= wf_TableCell($this->h(isset($allAddress[$each['login']]) ? $allAddress[$each['login']] : ''));
                     $cells .= wf_TableCell($types[$each['type']]);
                     $cells .= wf_TableCell($this->h($each['base']));
-                    $cells .= wf_TableCell($this->h(rtrim(rtrim($each['rate'], '0'), '.')));
+                    $cells .= wf_TableCell($this->h(self::rateStr($each['rate'])));
                     $cells .= wf_TableCell($this->h($each['amount']));
                     $cells .= wf_TableCell($this->h($each['note']));
                     $tableRows .= wf_TableRow($cells, 'row5');
@@ -974,7 +988,7 @@ class OsbbCharge extends Osbb {
                 $cells = wf_TableCell($each['period']);
                 $cells .= wf_TableCell($types[$each['type']]);
                 $cells .= wf_TableCell($this->h($each['base']));
-                $cells .= wf_TableCell($this->h(rtrim(rtrim($each['rate'], '0'), '.')));
+                $cells .= wf_TableCell($this->h(self::rateStr($each['rate'])));
                 $cells .= wf_TableCell($this->h($each['amount']));
                 $cells .= wf_TableCell($this->h($each['note']));
                 $cells .= wf_TableCell($this->h($each['created']));

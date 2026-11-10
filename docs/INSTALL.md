@@ -36,11 +36,15 @@ OSBB_SERVICE_ID=1
 OSBB_TARIFF=OSBB
 OSBB_ACCOUNT_MIN_LENGTH=4
 OSBB_ACCOUNT_MAX_LENGTH=12
+OSBB_PAY_URL=""
+OSBB_RECEIPT_NOTE=""
 ```
 
 - `OSBB_SERVICE_ID` — ID услуги из шага 1.
 - `OSBB_TARIFF` — имя тарифа из шага 1.
 - `OSBB_ACCOUNT_MIN_LENGTH`, `OSBB_ACCOUNT_MAX_LENGTH` — наименьшая и наибольшая длина номера лицевого счёта в цифрах, не больше 20. Одинаковые значения задают фиксированную длину.
+- `OSBB_PAY_URL` — адрес страницы оплаты для QR-кода в квитанции. Подставляются `{ACCOUNT}` (номер лицевого счёта), `{AGENT}` (ID ОСББ) и `{SUM}` (сумма долга). Если пусто, QR-код не печатается.
+- `OSBB_RECEIPT_NOTE` — дополнительная строка внизу квитанции.
 
 Выдайте администраторам права:
 
@@ -98,6 +102,8 @@ https://ваш-сервер/openpayz/frontend/osbbprivat/?agent=ID_ОСББ&key=
 |---|---|
 | `src/api/libs/api.osbb.php` | Помещения, категории, собственники |
 | `src/api/libs/api.osbbcharge.php` | Тарифы, начисление, периоды, перерасчёты |
+| `src/api/libs/api.osbbreports.php` | Отчёты и квитанция |
+| `src/api/vendor/osbb_fonts/` | Кириллические шрифты для PDF (DejaVu Sans) |
 | `src/modules/remoteapi/osbbcharge.php` | Начисление по расписанию |
 | `openpayz/frontend/osbbprivat/` | Платёжный модуль ПриватБанка |
 | `src/modules/general/osbb/` | Экраны модуля |
@@ -105,3 +111,8 @@ https://ваш-сервер/openpayz/frontend/osbbprivat/?agent=ID_ОСББ&key=
 | `src/languages/*/osbb.php` | Переводы: украинский, русский |
 | `install/osbb.sql` | Таблицы модуля |
 | `install/install.sh` | Скрипт установки |
+
+## Требования
+
+- PHP с расширениями `mysqli`, `mbstring`, `iconv`, `zlib` и `gd` (для QR-кода в квитанции).
+- Квитанции используют библиотеку FPDF из поставки Ubilling. Её версия 1.81 вызывает функцию, удалённую в PHP 8; модуль сам подставляет замену, править FPDF не нужно.
