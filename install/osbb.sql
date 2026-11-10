@@ -1,0 +1,108 @@
+-- Таблицы модуля «ОСББ» для Ubilling.
+-- Применяется к базе Ubilling (по умолчанию stg) после штатных дампов.
+-- Повторное применение безопасно.
+
+SET NAMES utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_categories` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `code` varchar(20) NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `service_name` varchar(100) NOT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT '1',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+INSERT IGNORE INTO `osbb_categories` (`code`, `name`, `service_name`, `active`) VALUES
+  ('apt', 'Квартира', 'Квартплата', 1),
+  ('commercial', 'Комерційне приміщення', 'Квартплата', 1),
+  ('storage', 'Комора', 'Оренда комори', 1);
+
+CREATE TABLE IF NOT EXISTS `osbb_premises` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `login` varchar(50) NOT NULL,
+  `agentid` int NOT NULL,
+  `category_id` int NOT NULL,
+  `area` decimal(8,2) NOT NULL DEFAULT '0.00',
+  `floor` smallint DEFAULT NULL,
+  `parent_login` varchar(50) DEFAULT NULL,
+  `date_from` date NOT NULL,
+  `date_to` date DEFAULT NULL,
+  `sms_off` tinyint(1) NOT NULL DEFAULT '0',
+  `note` varchar(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `login` (`login`),
+  KEY `agentid` (`agentid`),
+  KEY `category_id` (`category_id`),
+  KEY `parent_login` (`parent_login`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_owners` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `premise_id` int NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `share` varchar(20) NOT NULL DEFAULT '',
+  `phone` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `premise_id` (`premise_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_rates` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `category_id` int NOT NULL,
+  `floor_from` smallint DEFAULT NULL,
+  `floor_to` smallint DEFAULT NULL,
+  `unit` enum('m2','fixed') NOT NULL DEFAULT 'm2',
+  `rate` decimal(10,4) NOT NULL,
+  `date_from` date NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `lookup` (`agentid`, `category_id`, `date_from`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_periods` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `period` char(7) NOT NULL,
+  `status` enum('open','charged','closed') NOT NULL DEFAULT 'open',
+  `charged_at` datetime DEFAULT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `agent_period` (`agentid`, `period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- regular_key заполняется только для обычных начислений (период|логин)
+-- и не даёт начислить один месяц дважды.
+CREATE TABLE IF NOT EXISTS `osbb_charges` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `period` char(7) NOT NULL,
+  `agentid` int NOT NULL,
+  `login` varchar(50) NOT NULL,
+  `type` enum('regular','recalc','manual','opening') NOT NULL DEFAULT 'regular',
+  `base` decimal(8,2) NOT NULL DEFAULT '0.00',
+  `rate` decimal(10,4) NOT NULL DEFAULT '0.0000',
+  `amount` decimal(12,2) NOT NULL,
+  `note` varchar(255) NOT NULL DEFAULT '',
+  `created` datetime NOT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  `regular_key` varchar(70) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `regular_key` (`regular_key`),
+  KEY `login` (`login`),
+  KEY `agent_period` (`agentid`, `period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_delivery` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `kind` enum('receipt','debt') NOT NULL,
+  `period` char(7) NOT NULL DEFAULT '',
+  `login` varchar(50) NOT NULL,
+  `amount` decimal(12,2) DEFAULT NULL,
+  `channel` enum('email','telegram','sms') NOT NULL,
+  `status` enum('sent','failed') NOT NULL,
+  `sent_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `login` (`login`),
+  KEY `kind_period` (`kind`, `period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
