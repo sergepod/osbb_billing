@@ -40,7 +40,7 @@ class Osbb {
     const APT_MAX_LEN = 5;
 
     /**
-     * Коды категорий, для которых этаж обязателен
+     * Начало кода категорий-кладовок: для них этаж можно не указывать
      */
     const CODE_STORAGE = 'storage';
 
@@ -473,7 +473,7 @@ class Osbb {
         if ($floor === false) {
             $errors[] = __('Floor must be an integer, basement is 0');
         } elseif (is_null($floor)) {
-            if ($categoryCode == self::CODE_STORAGE) {
+            if (strpos($categoryCode, self::CODE_STORAGE) === 0) {
                 $floor = 0;
             } else {
                 $errors[] = __('Floor is required, basement is 0');

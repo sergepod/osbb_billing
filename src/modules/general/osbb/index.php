@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new Osbb();
+        $osbb = new OsbbCharge();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -39,6 +39,15 @@ if (cfr('OSBB')) {
                 }
             }
 
+            if (cfr('OSBBCHARGE') and ubRouting::checkPost('osbbmanual')) {
+                $manualError = $osbb->addManualCharge($login, ubRouting::post('type'), ubRouting::post('period'), ubRouting::post('amount'), ubRouting::post('note'));
+                if (empty($manualError)) {
+                    ubRouting::nav($osbb::URL_ME . '&username=' . $login);
+                } else {
+                    $errors[] = $manualError;
+                }
+            }
+
             if ($canEdit and ubRouting::checkGet('deleteowner')) {
                 $osbb->deleteOwner($login, ubRouting::get('deleteowner', 'int'));
                 ubRouting::nav($osbb::URL_ME . '&username=' . $login);
@@ -49,6 +58,10 @@ if (cfr('OSBB')) {
                 show_window(__('Error'), $osbb->renderErrors($errors));
             }
             show_window(__('OSBB premise') . ': ' . htmlspecialchars($login, ENT_QUOTES, 'UTF-8'), $osbb->renderPremiseCard($login, $formValues));
+            $ledger = $osbb->renderLedger($login);
+            if (!empty($ledger)) {
+                show_window(__('Charges and payments'), $ledger);
+            }
         } elseif ($action == 'register') {
             // регистрация нового помещения
             if ($canEdit) {
@@ -103,6 +116,70 @@ if (cfr('OSBB')) {
             } else {
                 show_error(__('Access denied'));
             }
+        } elseif ($action == 'rates') {
+            // тарифы
+            $agentId = ubRouting::get('agentid', 'int');
+            $errors = array();
+            if (cfr('OSBBRATES')) {
+                if (ubRouting::checkPost('osbbaddrate')) {
+                    $rateError = $osbb->addRate($agentId, ubRouting::post('category_id', 'int'), ubRouting::post('scope'), ubRouting::post('rate'), ubRouting::post('month'));
+                    if (empty($rateError)) {
+                        ubRouting::nav($osbb::URL_ME . '&action=rates&agentid=' . $agentId);
+                    } else {
+                        $errors[] = $rateError;
+                    }
+                }
+                if (ubRouting::checkGet('deleterate')) {
+                    $rateError = $osbb->deleteRate(ubRouting::get('deleterate', 'int'));
+                    if (empty($rateError)) {
+                        ubRouting::nav($osbb::URL_ME . '&action=rates&agentid=' . $agentId);
+                    } else {
+                        $errors[] = $rateError;
+                    }
+                }
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            show_window(__('OSBB rates'), $osbb->renderRates($agentId));
+        } elseif ($action == 'charge') {
+            // начисление и периоды
+            $agentId = ubRouting::get('agentid', 'int');
+            $period = ubRouting::get('period');
+            $errors = array();
+            $chargeUrl = $osbb::URL_ME . '&action=charge&agentid=' . $agentId . '&period=' . $period;
+            if (cfr('OSBBCHARGE') and $osbb::isPeriod($period)) {
+                if (ubRouting::checkPost('osbbcharge')) {
+                    $chargeResult = $osbb->chargePeriod($agentId, $period);
+                    if (empty($chargeResult['error'])) {
+                        ubRouting::nav($chargeUrl);
+                    } else {
+                        $errors[] = $chargeResult['error'];
+                    }
+                }
+                if (ubRouting::checkGet('cancelperiod')) {
+                    $cancelError = $osbb->cancelPeriod($agentId, $period);
+                    if (empty($cancelError)) {
+                        ubRouting::nav($chargeUrl);
+                    } else {
+                        $errors[] = $cancelError;
+                    }
+                }
+                if (ubRouting::checkGet('closeperiod')) {
+                    $closeError = $osbb->closePeriod($agentId, $period);
+                    if (empty($closeError)) {
+                        ubRouting::nav($chargeUrl);
+                    } else {
+                        $errors[] = $closeError;
+                    }
+                }
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            show_window(__('Monthly charge'), $osbb->renderChargeScreen($agentId, $period));
         } else {
             // список помещений
             show_window('', $osbb->renderControls());

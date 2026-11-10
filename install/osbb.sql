@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS `osbb_categories` (
 INSERT IGNORE INTO `osbb_categories` (`code`, `name`, `service_name`, `active`) VALUES
   ('apt', 'Квартира', 'Квартплата', 1),
   ('commercial', 'Комерційне приміщення', 'Квартплата', 1),
-  ('storage', 'Комора', 'Оренда комори', 1);
+  ('storage', 'Комора на поверсі', 'Оренда комори', 1),
+  ('storage_tech', 'Комора на техповерсі', 'Оренда комори', 1);
+
+-- обновление с первой версии: категория «Комора» разделена на две
+UPDATE `osbb_categories` SET `name`='Комора на поверсі' WHERE `code`='storage' AND `name`='Комора';
 
 CREATE TABLE IF NOT EXISTS `osbb_premises` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -87,11 +91,22 @@ CREATE TABLE IF NOT EXISTS `osbb_charges` (
   `created` datetime NOT NULL,
   `admin` varchar(50) NOT NULL DEFAULT '',
   `regular_key` varchar(70) DEFAULT NULL,
+  `applied` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `regular_key` (`regular_key`),
   KEY `login` (`login`),
   KEY `agent_period` (`agentid`, `period`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- обновление с первой версии: признак «начисление проведено по балансу»
+SET @osbb_col := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'osbb_charges' AND column_name = 'applied');
+SET @osbb_sql := IF(@osbb_col = 0,
+  'ALTER TABLE `osbb_charges` ADD COLUMN `applied` tinyint(1) NOT NULL DEFAULT 0',
+  'SELECT 1');
+PREPARE osbb_stmt FROM @osbb_sql;
+EXECUTE osbb_stmt;
+DEALLOCATE PREPARE osbb_stmt;
 
 CREATE TABLE IF NOT EXISTS `osbb_delivery` (
   `id` int NOT NULL AUTO_INCREMENT,
