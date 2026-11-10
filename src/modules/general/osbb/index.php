@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbReports();
+        $osbb = new OsbbNotify();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -122,6 +122,57 @@ if (cfr('OSBB')) {
             } else {
                 show_error(__('Access denied'));
             }
+        } elseif ($action == 'notify') {
+            // оповещения
+            $agentId = ubRouting::get('agentid', 'int');
+            $errors = array();
+            $notices = array();
+            $notifyUrl = $osbb::URL_ME . '&action=notify&agentid=' . $agentId;
+            if ($canEdit and ubRouting::checkPost('osbbnotifysave')) {
+                $settingsError = $osbb->saveAgentSettings($agentId, array(
+                    'debt_months' => ubRouting::post('debt_months'),
+                    'sms_enabled' => ubRouting::post('sms_enabled'),
+                    'sms_days' => ubRouting::post('sms_days'),
+                    'sms_template' => ubRouting::post('sms_template'),
+                    'email_enabled' => ubRouting::post('email_enabled'),
+                    'telegram_enabled' => ubRouting::post('telegram_enabled'),
+                    'privat_token' => ubRouting::post('privat_token'),
+                ));
+                if (empty($settingsError)) {
+                    ubRouting::nav($notifyUrl);
+                } else {
+                    $errors[] = $settingsError;
+                }
+            }
+            if (cfr('OSBBCHARGE') and ubRouting::checkGet('senddebtsms')) {
+                $smsResult = $osbb->sendDebtSms($agentId, true);
+                $notices[] = __('Debt SMS queued') . ': ' . $smsResult['sent'] . ', ' . __('debtors') . ': ' . $smsResult['debtors']
+                        . ', ' . __('already sent today') . ': ' . $smsResult['already'] . ', ' . __('opted out') . ': ' . $smsResult['optout'];
+                if (!empty($smsResult['nophone'])) {
+                    $notices[] = __('Debtors without mobile number') . ': ' . implode(', ', $smsResult['nophone']);
+                }
+            }
+            if (cfr('OSBBCHARGE') and ubRouting::checkGet('sendreceipts')) {
+                $receiptsResult = $osbb->sendReceipts($agentId, ubRouting::get('sendreceipts'));
+                if (!empty($receiptsResult['error'])) {
+                    $errors[] = $receiptsResult['error'];
+                } else {
+                    $notices[] = __('Receipts queued') . ': email ' . $receiptsResult['email'] . ', Telegram ' . $receiptsResult['telegram'];
+                }
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            if (!empty($notices)) {
+                $noticeHelper = new UbillingMessageHelper();
+                $noticeBody = '';
+                foreach ($notices as $eachNotice) {
+                    $noticeBody .= $noticeHelper->getStyledMessage(htmlspecialchars($eachNotice, ENT_QUOTES, 'UTF-8'), 'success');
+                }
+                show_window('', $noticeBody);
+            }
+            show_window(__('OSBB notifications'), $osbb->renderNotify($agentId));
         } elseif ($action == 'reports') {
             // отчёты
             $reportBody = $osbb->renderReports(ubRouting::get('report'), ubRouting::get('agentid', 'int'), ubRouting::get('period'),

@@ -657,7 +657,10 @@ class OsbbReports extends OsbbCharge {
                 . " AND `date`>=" . $this->q($start) . " AND `date`<" . $this->q($next));
         $lines = simple_queryall("SELECT * FROM `" . self::TABLE_CHARGES . "` WHERE `login`=" . $this->q($login) . " AND `period`=" . $this->q($period)
                 . " AND `type`<>'opening' AND `cancelled`=0 ORDER BY `id`");
-        $lines = empty($lines) ? array() : $lines;
+        if (empty($lines)) {
+            // квитанция выдаётся только за месяц, в котором есть начисления
+            return (array());
+        }
 
         $opening = self::sqlCents(empty($before) ? 0 : $before['s']) - self::sqlCents(empty($paidBefore) ? 0 : $paidBefore['s']);
         $charged = 0;

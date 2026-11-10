@@ -59,6 +59,17 @@ OSBB_PAY_URL=""
 OSBB_RECEIPT_NOTE=""
 EOF
 fi
+if ! grep -q "^OSBB_CABINET_URL" "$ALTER"; then
+    cat >> "$ALTER" <<'EOF'
+;Адрес кабинета жильца ОСББ: подставляется в SMS ({URL}) и в сообщения о квитанциях
+OSBB_CABINET_URL=""
+;Прикладывать квитанцию в PDF к письму. Требует настроенной отправки почты через PHPMailer в SendDog.
+OSBB_EMAIL_PDF=0
+;Часы, в которые по расписанию отправляются SMS должникам ОСББ
+OSBB_SMS_HOUR_FROM=9
+OSBB_SMS_HOUR_TO=20
+EOF
+fi
 
 PLUGINS="$UB_DIR/config/plugins.ini"
 if ! grep -q "^\[osbb\]" "$PLUGINS"; then

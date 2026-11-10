@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS `osbb_premises` (
   `date_from` date NOT NULL,
   `date_to` date DEFAULT NULL,
   `sms_off` tinyint(1) NOT NULL DEFAULT '0',
+  `notify_email` tinyint(1) NOT NULL DEFAULT '1',
+  `notify_telegram` tinyint(1) NOT NULL DEFAULT '1',
   `note` varchar(255) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   UNIQUE KEY `login` (`login`),
@@ -184,3 +186,26 @@ UPDATE `osbb_charges` SET `cancelled` = 1
   WHERE `cancelled` = 0 AND `type` = 'regular' AND `regular_key` IS NULL;
 UPDATE `osbb_charges` SET `cancelled` = 1
   WHERE `cancelled` = 0 AND `type` = 'recalc' AND `note` REGEXP ' #[0-9]+$';
+
+-- настройки оповещений ОСББ
+CREATE TABLE IF NOT EXISTS `osbb_agent_settings` (
+  `agentid` int NOT NULL,
+  `debt_months` int NOT NULL DEFAULT '2',
+  `sms_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `sms_days` varchar(100) NOT NULL DEFAULT '10',
+  `sms_template` text,
+  `email_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `telegram_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `privat_token` varchar(128) NOT NULL DEFAULT '',
+  PRIMARY KEY (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- согласие жильца получать квитанции по почте и в Telegram
+SET @osbb_col := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'osbb_premises' AND column_name = 'notify_email');
+SET @osbb_sql := IF(@osbb_col = 0,
+  'ALTER TABLE `osbb_premises` ADD COLUMN `notify_email` tinyint(1) NOT NULL DEFAULT 1, ADD COLUMN `notify_telegram` tinyint(1) NOT NULL DEFAULT 1',
+  'SELECT 1');
+PREPARE osbb_stmt FROM @osbb_sql;
+EXECUTE osbb_stmt;
+DEALLOCATE PREPARE osbb_stmt;
