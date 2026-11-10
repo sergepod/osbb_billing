@@ -134,3 +134,12 @@ $lang['def']['This month is already closed, rate can only start from a later mon
 $lang['def']['This month is closed'] = 'Этот месяц закрыт';
 $lang['def']['Premises not charged in this month'] = 'Помещения без начисления за этот месяц';
 $lang['def']['Charge the rest'] = 'Доначислить остальным';
+
+// Номер лицевого счёта и журнал запросов банка
+$lang['def']['Account number must contain only digits, allowed length'] = 'Номер лицевого счёта должен состоять только из цифр, допустимая длина';
+$lang['def']['This account number is already used in this OSBB, next free number is'] = 'Такой номер лицевого счёта уже есть в этом ОСББ, следующий свободный номер:';
+$lang['def']['digits'] = 'цифр';
+$lang['def']['No bank requests yet'] = 'Запросов от банка пока нет';
+$lang['def']['Bank requests log'] = 'Журнал запросов банка';
+$lang['def']['Request'] = 'Запрос';
+$lang['def']['Result'] = 'Результат';

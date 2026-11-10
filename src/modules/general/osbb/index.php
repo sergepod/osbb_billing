@@ -14,6 +14,7 @@ if (cfr('OSBB')) {
 
             if ($canEdit and ubRouting::checkPost('osbbsave')) {
                 $formValues = array(
+                    'account' => ubRouting::post('account'),
                     'agentid' => ubRouting::post('agentid'),
                     'category_id' => ubRouting::post('category_id'),
                     'area' => ubRouting::post('area'),
@@ -68,7 +69,7 @@ if (cfr('OSBB')) {
                 $formValues = array();
                 $errors = array();
                 if (ubRouting::checkPost('osbbregister')) {
-                    $fields = array('agentid', 'buildid', 'entrance', 'floor', 'apt', 'category_id', 'area', 'realname',
+                    $fields = array('account', 'agentid', 'buildid', 'entrance', 'floor', 'apt', 'category_id', 'area', 'realname',
                         'mobile', 'email', 'date_from', 'date_to', 'parent_login', 'sms_off', 'note');
                     foreach ($fields as $eachField) {
                         $formValues[$eachField] = ubRouting::post($eachField);
@@ -116,6 +117,10 @@ if (cfr('OSBB')) {
             } else {
                 show_error(__('Access denied'));
             }
+        } elseif ($action == 'paylog') {
+            // журнал запросов банка
+            show_window('', $osbb->renderControls());
+            show_window(__('Bank requests log'), $osbb->renderPayLog());
         } elseif ($action == 'rates') {
             // тарифы
             $agentId = ubRouting::get('agentid', 'int');

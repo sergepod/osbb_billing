@@ -2,7 +2,9 @@
 # Установка модуля «ОСББ» в существующий Ubilling.
 #
 # Использование:
-#   install/install.sh /путь/к/ubilling [имя_базы]
+#   install/install.sh /путь/к/ubilling [имя_базы] [/путь/к/openpayz]
+#
+# Каталог OpenPayz по умолчанию ищется внутри каталога Ubilling.
 #
 # Скрипт копирует файлы модуля, создаёт таблицы и добавляет настройки.
 # Файлы ядра Ubilling не изменяются, кроме дописывания строк в
@@ -12,6 +14,7 @@ set -e
 
 UB_DIR="$1"
 DB_NAME="${2:-stg}"
+OP_DIR="${3:-$UB_DIR/openpayz}"
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC_DIR="$SELF_DIR/../src"
 
@@ -39,6 +42,14 @@ OSBB_SERVICE_ID=
 OSBB_TARIFF=
 EOF
 fi
+if ! grep -q "^OSBB_ACCOUNT_MIN_LENGTH" "$ALTER"; then
+    cat >> "$ALTER" <<'EOF'
+;Длина номера лицевого счёта ОСББ, цифр: наименьшая и наибольшая (не больше 20).
+;Одинаковые значения задают строго фиксированную длину.
+OSBB_ACCOUNT_MIN_LENGTH=4
+OSBB_ACCOUNT_MAX_LENGTH=12
+EOF
+fi
 
 PLUGINS="$UB_DIR/config/plugins.ini"
 if ! grep -q "^\[osbb\]" "$PLUGINS"; then
@@ -50,6 +61,19 @@ name = "OSBB"
 icon = taskbar/home.jpg
 need_right=OSBB
 EOF
+fi
+
+if [ -d "$OP_DIR/frontend" ] && [ -d "$OP_DIR/libs" ]; then
+    echo "Копирую платёжный модуль ПриватБанка в $OP_DIR/frontend/osbbprivat"
+    mkdir -p "$OP_DIR/frontend/osbbprivat"
+    cp "$SELF_DIR/../openpayz/frontend/osbbprivat/index.php" "$OP_DIR/frontend/osbbprivat/index.php"
+    cp "$SELF_DIR/../openpayz/frontend/osbbprivat/config.sample.php" "$OP_DIR/frontend/osbbprivat/config.sample.php"
+    if [ ! -f "$OP_DIR/frontend/osbbprivat/config.php" ]; then
+        echo "  Создайте $OP_DIR/frontend/osbbprivat/config.php по образцу config.sample.php"
+    fi
+else
+    echo "Каталог OpenPayz не найден ($OP_DIR): платёжный модуль ПриватБанка не установлен."
+    echo "  Укажите его третьим параметром: install/install.sh $UB_DIR $DB_NAME /путь/к/openpayz"
 fi
 
 echo "Готово. Заполните OSBB_SERVICE_ID и OSBB_TARIFF в config/alter.ini"

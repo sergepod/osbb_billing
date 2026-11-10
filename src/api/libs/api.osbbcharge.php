@@ -691,6 +691,7 @@ class OsbbCharge extends Osbb {
         }
         $result .= wf_Link(self::URL_ME . '&action=rates', wf_img('skins/icon_dollar.gif') . ' ' . __('OSBB rates'), false, 'ubButton');
         $result .= wf_Link(self::URL_ME . '&action=charge', wf_img('skins/icon_calendar.gif') . ' ' . __('Monthly charge'), false, 'ubButton');
+        $result .= wf_Link(self::URL_ME . '&action=paylog', wf_img('skins/icon_table.png') . ' ' . __('Bank requests log'), false, 'ubButton');
         return ($result . wf_delimiter());
     }
 
@@ -839,7 +840,7 @@ class OsbbCharge extends Osbb {
                         . wf_TableCell(__('Area') . ', ' . __('sq.m')) . wf_TableCell(__('Rate')) . wf_TableCell(__('Amount'));
                 $rows = wf_TableRow($cells, 'row1');
                 foreach ($preview['lines'] as $line) {
-                    $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $line['login'], $this->h($line['login'])));
+                    $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $line['login'], $this->h($this->accountOf($line['login']))));
                     $cells .= wf_TableCell($this->h(isset($allAddress[$line['login']]) ? $allAddress[$line['login']] : ''));
                     $cells .= wf_TableCell($this->h(isset($this->categories[$line['category_id']]) ? $this->categories[$line['category_id']]['name'] : ''));
                     $cells .= wf_TableCell($this->h($line['floor']));
@@ -873,7 +874,7 @@ class OsbbCharge extends Osbb {
             if (!empty($rows)) {
                 foreach ($rows as $each) {
                     $totalCents += self::parseMoneyCents($each['amount']);
-                    $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $each['login'], $this->h($each['login'])));
+                    $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $each['login'], $this->h($this->accountOf($each['login']))));
                     $cells .= wf_TableCell($this->h(isset($allAddress[$each['login']]) ? $allAddress[$each['login']] : ''));
                     $cells .= wf_TableCell($types[$each['type']]);
                     $cells .= wf_TableCell($this->h($each['base']));
@@ -891,7 +892,7 @@ class OsbbCharge extends Osbb {
                     $missingList = '';
                     $chargeable = 0;
                     foreach ($missing as $line) {
-                        $missingList .= wf_Link(self::URL_ME . '&username=' . $line['login'], $this->h($line['login'])) . ' — '
+                        $missingList .= wf_Link(self::URL_ME . '&username=' . $line['login'], $this->h($this->accountOf($line['login']))) . ' — '
                                 . (($line['error'] !== '') ? $this->h($line['error']) : self::centsToStr($line['cents'])) . wf_tag('br');
                         if ($line['error'] === '') {
                             $chargeable++;

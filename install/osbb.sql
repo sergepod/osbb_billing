@@ -26,6 +26,7 @@ UPDATE `osbb_categories` SET `name`='Комора на поверсі' WHERE `co
 CREATE TABLE IF NOT EXISTS `osbb_premises` (
   `id` int NOT NULL AUTO_INCREMENT,
   `login` varchar(50) NOT NULL,
+  `account` varchar(20) DEFAULT NULL,
   `agentid` int NOT NULL,
   `category_id` int NOT NULL,
   `area` decimal(8,2) NOT NULL DEFAULT '0.00',
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS `osbb_premises` (
   `note` varchar(255) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   UNIQUE KEY `login` (`login`),
+  UNIQUE KEY `agent_account` (`agentid`, `account`),
   KEY `agentid` (`agentid`),
   KEY `category_id` (`category_id`),
   KEY `parent_login` (`parent_login`)
@@ -121,3 +123,46 @@ CREATE TABLE IF NOT EXISTS `osbb_delivery` (
   KEY `login` (`login`),
   KEY `kind_period` (`kind`, `period`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- номер лицевого счёта: задаётся вручную, уникален в пределах одного ОСББ
+SET @osbb_col := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'osbb_premises' AND column_name = 'account');
+SET @osbb_sql := IF(@osbb_col = 0,
+  'ALTER TABLE `osbb_premises` ADD COLUMN `account` varchar(20) DEFAULT NULL AFTER `login`, ADD UNIQUE KEY `agent_account` (`agentid`, `account`)',
+  'SELECT 1');
+PREPARE osbb_stmt FROM @osbb_sql;
+EXECUTE osbb_stmt;
+DEALLOCATE PREPARE osbb_stmt;
+
+-- обновление с первой версии: счетам вида ls000001 номер берётся из логина
+UPDATE `osbb_premises` SET `account` = SUBSTRING(`login`, 3)
+  WHERE `account` IS NULL AND `login` REGEXP '^ls[0-9]+$';
+
+-- журнал запросов платёжного модуля ПриватБанка
+CREATE TABLE IF NOT EXISTS `osbb_paylog` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `date` datetime NOT NULL,
+  `ip` varchar(45) NOT NULL DEFAULT '',
+  `agentid` int NOT NULL DEFAULT '0',
+  `action` varchar(20) NOT NULL DEFAULT '',
+  `account` varchar(20) NOT NULL DEFAULT '',
+  `amount` varchar(20) NOT NULL DEFAULT '',
+  `result` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `date` (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- Идентификатор плательщика для OpenPayz. У помещений ОСББ это «ID ОСББ-номер счёта»,
+-- у остальных абонентов — штатное значение CRC32 от логина.
+-- Чтобы вернуть штатный вариант:
+--   CREATE OR REPLACE VIEW `op_customers` AS SELECT `users`.`login` AS `realid`, CRC32(`users`.`login`) AS `virtualid`
+--   FROM `users` LEFT JOIN `op_denied` ON `users`.`login` = `op_denied`.`login` WHERE `op_denied`.`login` IS NULL;
+CREATE OR REPLACE VIEW `op_customers` AS
+  SELECT `users`.`login` AS `realid`,
+    IF(`osbb_premises`.`account` IS NULL OR `osbb_premises`.`account` = '',
+       CRC32(`users`.`login`),
+       CONCAT(`osbb_premises`.`agentid`, '-', `osbb_premises`.`account`)) AS `virtualid`
+  FROM `users`
+  LEFT JOIN `op_denied` ON `users`.`login` = `op_denied`.`login`
+  LEFT JOIN `osbb_premises` ON `users`.`login` = `osbb_premises`.`login`
+  WHERE `op_denied`.`login` IS NULL;

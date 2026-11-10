@@ -35,6 +35,11 @@ class Osbb {
     const LOGIN_DIGITS = 6;
 
     /**
+     * Предельная длина номера лицевого счёта, которую вмещает таблица
+     */
+    const ACCOUNT_HARD_MAX = 20;
+
+    /**
      * Наибольшая длина номера помещения в адресе Ubilling
      */
     const APT_MAX_LEN = 5;
@@ -66,6 +71,15 @@ class Osbb {
     protected $tariffName = '';
 
     /**
+     * Наименьшая и наибольшая длина номера лицевого счёта, цифр.
+     * Задаются опциями OSBB_ACCOUNT_MIN_LENGTH и OSBB_ACCOUNT_MAX_LENGTH.
+     *
+     * @var int
+     */
+    protected $accountMinLength = 4;
+    protected $accountMaxLength = 12;
+
+    /**
      * Категории помещений: id => строка таблицы
      *
      * @var array
@@ -91,6 +105,15 @@ class Osbb {
         $this->altCfg = $ubillingConfig->getAlter();
         $this->serviceId = (isset($this->altCfg['OSBB_SERVICE_ID'])) ? intval($this->altCfg['OSBB_SERVICE_ID']) : 0;
         $this->tariffName = (isset($this->altCfg['OSBB_TARIFF'])) ? trim($this->altCfg['OSBB_TARIFF']) : '';
+        if (isset($this->altCfg['OSBB_ACCOUNT_MIN_LENGTH']) and intval($this->altCfg['OSBB_ACCOUNT_MIN_LENGTH']) > 0) {
+            $this->accountMinLength = min(self::ACCOUNT_HARD_MAX, intval($this->altCfg['OSBB_ACCOUNT_MIN_LENGTH']));
+        }
+        if (isset($this->altCfg['OSBB_ACCOUNT_MAX_LENGTH']) and intval($this->altCfg['OSBB_ACCOUNT_MAX_LENGTH']) > 0) {
+            $this->accountMaxLength = min(self::ACCOUNT_HARD_MAX, intval($this->altCfg['OSBB_ACCOUNT_MAX_LENGTH']));
+        }
+        if ($this->accountMaxLength < $this->accountMinLength) {
+            $this->accountMaxLength = $this->accountMinLength;
+        }
         $this->messages = new UbillingMessageHelper();
         $this->loadCategories();
         $this->loadAgents();
@@ -190,6 +213,69 @@ class Osbb {
                 $this->agents[$each['id']] = $each;
             }
         }
+    }
+
+    /**
+     * Номер лицевого счёта помещения для показа; если номер не задан — логин
+     *
+     * @param array $premise
+     *
+     * @return string
+     */
+    public static function accountLabel($premise) {
+        return ((isset($premise['account']) and $premise['account'] !== '' and ! is_null($premise['account'])) ? $premise['account'] : $premise['login']);
+    }
+
+    /**
+     * Номера лицевых счетов по логинам, загружаются при первом обращении
+     *
+     * @var array|null
+     */
+    protected $accountsByLogin = null;
+
+    /**
+     * Возвращает номер лицевого счёта по логину; если номер не задан — логин
+     *
+     * @param string $login
+     *
+     * @return string
+     */
+    public function accountOf($login) {
+        if (is_null($this->accountsByLogin)) {
+            $this->accountsByLogin = array();
+            $all = simple_queryall("SELECT `login`,`account` FROM `" . self::TABLE_PREMISES . "`");
+            if (!empty($all)) {
+                foreach ($all as $each) {
+                    $this->accountsByLogin[$each['login']] = $each['account'];
+                }
+            }
+        }
+        return ((isset($this->accountsByLogin[$login]) and $this->accountsByLogin[$login] !== '' and ! is_null($this->accountsByLogin[$login])) ? $this->accountsByLogin[$login] : $login);
+    }
+
+    /**
+     * Журнал запросов платёжного модуля банка, новые первыми
+     *
+     * @param int $limit
+     *
+     * @return string
+     */
+    public function renderPayLog($limit = 300) {
+        $rows = simple_queryall("SELECT * FROM `osbb_paylog` ORDER BY `id` DESC LIMIT " . intval($limit));
+        if (empty($rows)) {
+            return ($this->messages->getStyledMessage(__('No bank requests yet'), 'info'));
+        }
+        $cells = wf_TableCell(__('Date')) . wf_TableCell(__('IP')) . wf_TableCell(__('OSBB')) . wf_TableCell(__('Request'))
+                . wf_TableCell(__('Account')) . wf_TableCell(__('Amount')) . wf_TableCell(__('Result'));
+        $tableRows = wf_TableRow($cells, 'row1');
+        foreach ($rows as $each) {
+            $agentName = isset($this->agents[$each['agentid']]) ? $this->agents[$each['agentid']]['contrname'] : $each['agentid'];
+            $cells = wf_TableCell($this->h($each['date'])) . wf_TableCell($this->h($each['ip'])) . wf_TableCell($this->h($agentName))
+                    . wf_TableCell($this->h($each['action'])) . wf_TableCell($this->h($each['account'])) . wf_TableCell($this->h($each['amount']))
+                    . wf_TableCell($this->h($each['result']));
+            $tableRows .= wf_TableRow($cells, (strpos($each['result'], 'denied') === 0) ? 'row3' : 'row5');
+        }
+        return (wf_TableBody($tableRows, '100%', '0', 'sortable'));
     }
 
     /**
@@ -439,6 +525,66 @@ class Osbb {
     }
 
     /**
+     * Предлагает следующий свободный номер лицевого счёта для ОСББ:
+     * наибольший существующий номер плюс один, той же длины.
+     *
+     * @param int $agentId
+     *
+     * @return string
+     */
+    public function proposeAccount($agentId) {
+        $max = '0';
+        $length = $this->accountMinLength;
+        $all = simple_queryall("SELECT `account` FROM `" . self::TABLE_PREMISES . "` WHERE `agentid`=" . $this->q(intval($agentId)) . " AND `account` IS NOT NULL");
+        $busy = array();
+        if (!empty($all)) {
+            foreach ($all as $each) {
+                $busy[$each['account']] = true;
+                $digits = ltrim($each['account'], '0');
+                $digits = ($digits === '') ? '0' : $digits;
+                if (strlen($digits) > strlen($max) or ( strlen($digits) == strlen($max) and strcmp($digits, $max) > 0)) {
+                    $max = $digits;
+                    $length = max($this->accountMinLength, strlen($each['account']));
+                }
+            }
+        }
+        // прибавление единицы к числу, записанному строкой: номер может быть длиннее целого числа PHP
+        $next = $max;
+        do {
+            $i = strlen($next) - 1;
+            while ($i >= 0 and $next[$i] == '9') {
+                $next[$i] = '0';
+                $i--;
+            }
+            if ($i >= 0) {
+                $next[$i] = (string) (((int) $next[$i]) + 1);
+            } else {
+                $next = '1' . $next;
+            }
+            $candidate = str_pad($next, $length, '0', STR_PAD_LEFT);
+        } while (isset($busy[$candidate]));
+        return ($candidate);
+    }
+
+    /**
+     * Подпись поля номера лицевого счёта с допустимой длиной
+     *
+     * @return string
+     */
+    protected function accountHint() {
+        return (__('Account') . ' (' . __('digits') . ': ' . $this->accountRange() . ')');
+    }
+
+    /**
+     * Допустимая длина номера лицевого счёта текстом: «6» или «4–12»
+     *
+     * @return string
+     */
+    protected function accountRange() {
+        return (($this->accountMinLength == $this->accountMaxLength) ? (string) $this->accountMinLength : $this->accountMinLength . '–' . $this->accountMaxLength);
+    }
+
+    /**
      * Проверяет данные помещения, общие для регистрации и редактирования.
      * Возвращает нормализованные данные и список ошибок.
      *
@@ -454,6 +600,22 @@ class Osbb {
         if (!isset($this->agents[$data['agentid']])) {
             $errors[] = __('OSBB is not selected');
         }
+
+        $account = isset($input['account']) ? trim((string) $input['account']) : '';
+        if ($account === '' and isset($this->agents[$data['agentid']])) {
+            // пустое поле — номер выдаётся автоматически
+            $account = $this->proposeAccount($data['agentid']);
+        }
+        if (!preg_match('/^\d{' . $this->accountMinLength . ',' . $this->accountMaxLength . '}$/', $account)) {
+            $errors[] = __('Account number must contain only digits, allowed length') . ': ' . $this->accountRange();
+        } elseif (isset($this->agents[$data['agentid']])) {
+            $sameAccount = simple_query("SELECT `login` FROM `" . self::TABLE_PREMISES . "` WHERE `agentid`=" . $this->q($data['agentid'])
+                    . " AND `account`=" . $this->q($account));
+            if (!empty($sameAccount) and ( !isset($input['login']) or $sameAccount['login'] != $input['login'])) {
+                $errors[] = __('This account number is already used in this OSBB, next free number is') . ' ' . $this->proposeAccount($data['agentid']);
+            }
+        }
+        $data['account'] = $account;
 
         $data['category_id'] = isset($input['category_id']) ? intval($input['category_id']) : 0;
         $categoryCode = '';
@@ -613,11 +775,11 @@ class Osbb {
         zb_AgentAssignStrictCreate($login, $data['agentid']);
 
         nr_query("INSERT INTO `" . self::TABLE_PREMISES . "` "
-                . "(`login`,`agentid`,`category_id`,`area`,`floor`,`parent_login`,`date_from`,`date_to`,`sms_off`,`note`) VALUES ("
-                . $this->q($login) . "," . $this->q($data['agentid']) . "," . $this->q($data['category_id']) . ","
+                . "(`login`,`account`,`agentid`,`category_id`,`area`,`floor`,`parent_login`,`date_from`,`date_to`,`sms_off`,`note`) VALUES ("
+                . $this->q($login) . "," . $this->q($data['account']) . "," . $this->q($data['agentid']) . "," . $this->q($data['category_id']) . ","
                 . $this->q(number_format($data['area'], 2, '.', '')) . "," . $this->q($data['floor']) . "," . $this->q($data['parent_login']) . ","
                 . $this->q($data['date_from']) . "," . $this->q($data['date_to']) . "," . $this->q($data['sms_off']) . "," . $this->q($data['note']) . ")");
-        log_register('OSBB PREMISE REGISTER (' . $login . ') AGENT [' . $data['agentid'] . '] CATEGORY [' . $data['category_id'] . ']');
+        log_register('OSBB PREMISE REGISTER (' . $login . ') ACCOUNT `' . $data['account'] . '` AGENT [' . $data['agentid'] . '] CATEGORY [' . $data['category_id'] . ']');
         if (function_exists('zb_UserGetAllDataCacheClean')) {
             zb_UserGetAllDataCacheClean();
         }
@@ -648,19 +810,19 @@ class Osbb {
         $area = number_format($data['area'], 2, '.', '');
         if (empty($existing)) {
             nr_query("INSERT INTO `" . self::TABLE_PREMISES . "` "
-                    . "(`login`,`agentid`,`category_id`,`area`,`floor`,`parent_login`,`date_from`,`date_to`,`sms_off`,`note`) VALUES ("
-                    . $this->q($login) . "," . $this->q($data['agentid']) . "," . $this->q($data['category_id']) . ","
+                    . "(`login`,`account`,`agentid`,`category_id`,`area`,`floor`,`parent_login`,`date_from`,`date_to`,`sms_off`,`note`) VALUES ("
+                    . $this->q($login) . "," . $this->q($data['account']) . "," . $this->q($data['agentid']) . "," . $this->q($data['category_id']) . ","
                     . $this->q($area) . "," . $this->q($data['floor']) . "," . $this->q($data['parent_login']) . ","
                     . $this->q($data['date_from']) . "," . $this->q($data['date_to']) . "," . $this->q($data['sms_off']) . "," . $this->q($data['note']) . ")");
             log_register('OSBB PREMISE ATTACH (' . $login . ') AGENT [' . $data['agentid'] . ']');
         } else {
             nr_query("UPDATE `" . self::TABLE_PREMISES . "` SET "
-                    . "`agentid`=" . $this->q($data['agentid']) . ", `category_id`=" . $this->q($data['category_id']) . ", "
+                    . "`account`=" . $this->q($data['account']) . ", `agentid`=" . $this->q($data['agentid']) . ", `category_id`=" . $this->q($data['category_id']) . ", "
                     . "`area`=" . $this->q($area) . ", `floor`=" . $this->q($data['floor']) . ", `parent_login`=" . $this->q($data['parent_login']) . ", "
                     . "`date_from`=" . $this->q($data['date_from']) . ", `date_to`=" . $this->q($data['date_to']) . ", "
                     . "`sms_off`=" . $this->q($data['sms_off']) . ", `note`=" . $this->q($data['note'])
                     . " WHERE `login`=" . $this->q($login));
-            log_register('OSBB PREMISE CHANGE (' . $login . ') AREA `' . $area . '` FLOOR `' . $data['floor'] . '` CATEGORY [' . $data['category_id'] . ']');
+            log_register('OSBB PREMISE CHANGE (' . $login . ') ACCOUNT `' . $data['account'] . '` AREA `' . $area . '` FLOOR `' . $data['floor'] . '` CATEGORY [' . $data['category_id'] . ']');
         }
         zb_AgentAssignStrictCreate($login, $data['agentid']);
         // этаж дублируется в штатный адрес Ubilling
@@ -860,7 +1022,7 @@ class Osbb {
             if ($cash < 0) {
                 $cashLabel = wf_tag('span', false, '', 'style="color:#b00000;font-weight:bold;"') . $cashLabel . wf_tag('span', true);
             }
-            $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $login, $this->h($login)));
+            $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $login, $this->h(self::accountLabel($each))));
             $cells .= wf_TableCell($this->h(isset($allAddress[$login]) ? $allAddress[$login] : ''));
             $cells .= wf_TableCell($this->h(isset($this->agents[$each['agentid']]) ? $this->agents[$each['agentid']]['contrname'] : $each['agentid']));
             $cells .= wf_TableCell($this->h(isset($this->categories[$each['category_id']]) ? $this->categories[$each['category_id']]['name'] : $each['category_id']));
@@ -889,6 +1051,10 @@ class Osbb {
             return (isset($values[$key]) and ! is_null($values[$key])) ? $values[$key] : $default;
         };
         $inputs = wf_Selector('agentid', $this->agentsSelector(), __('OSBB'), $v('agentid'), true);
+        $agentIds = array_keys($this->agents);
+        $accountAgent = (isset($this->agents[$v('agentid', 0)])) ? $v('agentid') : ((!empty($agentIds)) ? $agentIds[0] : 0);
+        $accountDefault = (!empty($accountAgent)) ? $this->proposeAccount($accountAgent) : '';
+        $inputs .= wf_TextInput('account', $this->accountHint(), $v('account', $accountDefault), true, 14);
         $inputs .= wf_Selector('category_id', $this->categoriesSelector(false, $v('category_id', 0)), __('Category'), $v('category_id'), true);
         $inputs .= wf_TextInput('area', __('Area') . ', ' . __('sq.m'), $v('area'), true, 8);
         $inputs .= wf_TextInput('floor', __('Floor') . ' (' . __('basement is 0') . ')', $v('floor'), true, 4);
@@ -954,7 +1120,8 @@ class Osbb {
         $infoRow = function ($label, $value) {
             return wf_TableRow(wf_TableCell($label, '30%', 'row2') . wf_TableCell($value), 'row3');
         };
-        $rows .= $infoRow(__('Account'), wf_Link(self::URL_PROFILE . $login, $this->h($login)));
+        $rows .= $infoRow(__('Account'), $this->h(empty($premise) ? '' : self::accountLabel($premise)));
+        $rows .= $infoRow(__('Login'), wf_Link(self::URL_PROFILE . $login, $this->h($login)));
         $rows .= $infoRow(__('Address'), $this->h(isset($allAddress[$login]) ? $allAddress[$login] : ''));
         $rows .= $infoRow(__('Real Name'), $this->h(isset($allNames[$login]) ? $allNames[$login] : ''));
         $rows .= $infoRow(__('Balance'), number_format($cash, 2, '.', ' ') . (($cash < 0) ? ' (' . __('debt') . ')' : ''));
@@ -1021,7 +1188,7 @@ class Osbb {
                     $relUser = simple_query("SELECT `Cash` FROM `users` WHERE `login`=" . $this->q($relLogin));
                     $relCash = (!empty($relUser)) ? round((float) $relUser['Cash'], 2) : 0;
                     $totalCash += $relCash;
-                    $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $relLogin, $this->h($relLogin)));
+                    $cells = wf_TableCell(wf_Link(self::URL_ME . '&username=' . $relLogin, $this->h(self::accountLabel($each))));
                     $cells .= wf_TableCell($this->h(isset($allAddress[$relLogin]) ? $allAddress[$relLogin] : ''));
                     $cells .= wf_TableCell($this->h(isset($this->categories[$each['category_id']]) ? $this->categories[$each['category_id']]['name'] : ''));
                     $cells .= wf_TableCell(number_format($relCash, 2, '.', ' '));
