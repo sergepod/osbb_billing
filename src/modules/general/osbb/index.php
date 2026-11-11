@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbNotify();
+        $osbb = new OsbbImport();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -119,6 +119,51 @@ if (cfr('OSBB')) {
                     show_window(__('Error'), $osbb->renderErrors($errors));
                 }
                 show_window(__('Premise categories'), $osbb->renderCategories());
+            } else {
+                show_error(__('Access denied'));
+            }
+        } elseif ($action == 'import') {
+            // импорт помещений и начальных остатков
+            if (cfr('OSBBIMPORT')) {
+                $errors = array();
+                $importBody = '';
+                if (ubRouting::get('template') == 'csv') {
+                    $osbb->sendTemplate();
+                }
+                if (ubRouting::checkPost('osbbimportconfirm')) {
+                    $importPlan = $osbb->takePlan(ubRouting::post('osbbimportconfirm'));
+                    if (empty($importPlan)) {
+                        $errors[] = __('Checked file not found or expired, upload the file again');
+                    } else {
+                        $importBody = $osbb->renderOutcome($osbb->execute($importPlan));
+                    }
+                } elseif (ubRouting::checkPost('osbbimportupload')) {
+                    if (isset($_FILES['osbbimportfile']) and is_uploaded_file($_FILES['osbbimportfile']['tmp_name'])) {
+                        $importFile = $osbb->readFile($_FILES['osbbimportfile']['tmp_name'], $_FILES['osbbimportfile']['name']);
+                        if (!empty($importFile['error'])) {
+                            $errors[] = $importFile['error'];
+                        } else {
+                            $importPlan = $osbb->analyze(ubRouting::post('agentid', 'int'), ubRouting::post('cityid', 'int'), ubRouting::post('date_from'),
+                                    (bool) ubRouting::post('createaddress'), $importFile['rows']);
+                            if (!empty($importPlan['error'])) {
+                                $errors[] = $importPlan['error'];
+                            } else {
+                                $importToken = ($importPlan['countNew'] > 0) ? $osbb->savePlan($importPlan) : '';
+                                $importBody = $osbb->renderPlan($importPlan, $importToken);
+                            }
+                        }
+                    } else {
+                        $errors[] = __('File is empty or was not uploaded');
+                    }
+                }
+                show_window('', $osbb->renderControls());
+                if (!empty($errors)) {
+                    show_window(__('Error'), $osbb->renderErrors($errors));
+                }
+                if ($importBody !== '') {
+                    show_window(__('Import result'), $importBody);
+                }
+                show_window(__('OSBB import'), $osbb->renderImportForm());
             } else {
                 show_error(__('Access denied'));
             }

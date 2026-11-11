@@ -722,6 +722,9 @@ class Osbb {
 
         $entrance = isset($input['entrance']) ? mb_substr(trim((string) $input['entrance']), 0, 15, 'UTF-8') : '';
         $realName = isset($input['realname']) ? trim((string) $input['realname']) : '';
+        // Ubilling заменяет прямые кавычки в ФИО обратными апострофами; ставим «ёлочки»
+        $realName = preg_replace('/"([^"]*)"/u', '«$1»', $realName);
+        $realName = str_replace('"', '', $realName);
         $mobile = isset($input['mobile']) ? trim((string) $input['mobile']) : '';
         $email = isset($input['email']) ? trim((string) $input['email']) : '';
         if ($mobile !== '' and ! preg_match('/^\+?[0-9]{9,15}$/', $mobile)) {
