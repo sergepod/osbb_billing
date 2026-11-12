@@ -64,7 +64,7 @@ function osbbp_q($value) {
 function osbbp_log($ip, $agentId, $action, $account, $amount, $result) {
     $query = "INSERT INTO `osbb_paylog` (`date`,`ip`,`agentid`,`action`,`account`,`amount`,`result`) VALUES ("
             . osbbp_q(date('Y-m-d H:i:s')) . "," . osbbp_q(substr($ip, 0, 45)) . "," . osbbp_q(intval($agentId)) . ","
-            . osbbp_q(substr($action, 0, 20)) . "," . osbbp_q(substr($account, 0, 20)) . "," . osbbp_q(substr($amount, 0, 20)) . ","
+            . osbbp_q(substr($action, 0, 20)) . "," . osbbp_q(mb_substr($account, 0, 20, 'UTF-8')) . "," . osbbp_q(substr($amount, 0, 20)) . ","
             . osbbp_q(substr($result, 0, 50)) . ")";
     nr_query($query);
 }
@@ -118,7 +118,7 @@ function osbbp_replyError($action, $code, $message) {
  * Ищет помещение по номеру лицевого счёта внутри ОСББ
  */
 function osbbp_findPremise($agentId, $account) {
-    if (!preg_match('/^\d{1,20}$/', $account)) {
+    if (!preg_match('/^[\p{L}\p{N}]{1,20}$/u', $account)) {
         return (array());
     }
     $query = "SELECT `osbb_premises`.*, `users`.`Cash` FROM `osbb_premises` "
@@ -247,7 +247,8 @@ if ($osbbpAction == 'Search') {
         die(osbbp_replyError('Search', '2', OSBBP_EX_NOT_FOUND));
     }
     osbbp_log($osbbpIp, $osbbpAgentId, 'Search', $account, osbbp_debt($premise['Cash']), 'ok');
-    die(osbbp_replySearch($osbbpAgentId, $account, $premise, $osbbpCompanyCode, $osbbpServiceCode));
+    // в ответе — номер в том виде, как он записан в базе (плательщик мог набрать буквы в другом регистре)
+    die(osbbp_replySearch($osbbpAgentId, $premise['account'], $premise, $osbbpCompanyCode, $osbbpServiceCode));
 }
 
 if ($osbbpAction == 'Check' or $osbbpAction == 'Pay') {
@@ -289,7 +290,8 @@ if ($osbbpAction == 'Check' or $osbbpAction == 'Pay') {
         die(osbbp_replyError('Pay', '7', OSBBP_EX_DUPLICATE));
     }
     // идентификатор плательщика в OpenPayz: «ID ОСББ-номер счёта» (см. представление op_customers)
-    $customerId = $osbbpAgentId . '-' . $account;
+    // номер берётся из базы: плательщик мог набрать буквы в другом регистре
+    $customerId = $osbbpAgentId . '-' . $premise['account'];
     op_TransactionAdd($hash, $sum, $customerId, OSBBP_PAYSYS, 'inputreference: ' . $reference);
     op_ProcessHandlers();
     osbbp_log($osbbpIp, $osbbpAgentId, 'Pay', $account, $sum, 'ok');

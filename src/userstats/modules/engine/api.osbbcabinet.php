@@ -162,7 +162,7 @@ function osbbc_getPremise($login) {
  * @return string логин или пустая строка
  */
 function osbbc_findLoginByAccount($account, $passwordHash) {
-    if (!preg_match('/^\d{1,20}$/', $account) or ! preg_match('/^[a-f0-9]{32}$/', $passwordHash)) {
+    if (!preg_match('/^[\p{L}\p{N}]{1,20}$/u', $account) or ! preg_match('/^[a-f0-9]{32}$/', $passwordHash)) {
         return ('');
     }
     $row = simple_query("SELECT `osbb_premises`.`login` FROM `osbb_premises` INNER JOIN `users` ON `users`.`login`=`osbb_premises`.`login` "
@@ -374,13 +374,30 @@ function osbbc_render($login) {
  * Вход по номеру лицевого счёта и раздел «ОСББ» как главная страница.
  * Выполняется при подключении файла, до определения пользователя ядром кабинета.
  */
+if (osbbc_enabled() and isset($_POST['ulogin']) and isset($_POST['upassword'])
+        and is_string($_POST['ulogin']) and is_string($_POST['upassword'])) {
+    // Номер лицевого счёта с буквами (например, 34Г001) штатная форма входа не принимает:
+    // такой вход обрабатывается здесь. Номер из одних цифр штатная форма уже приняла.
+    $osbbcAccount = trim($_POST['ulogin']);
+    if (preg_match('/[^a-zA-Z0-9_.]/', $osbbcAccount)) {
+        $osbbcHash = md5($_POST['upassword']);
+        $osbbcReal = osbbc_findLoginByAccount($osbbcAccount, $osbbcHash);
+        if ($osbbcReal !== '') {
+            setcookie('ulogin', $osbbcReal, time() + 2592000);
+            setcookie('upassword', $osbbcHash, time() + 2592000);
+            header('Location: index.php?module=osbb');
+            die();
+        }
+    }
+}
+
 if (osbbc_enabled() and isset($_COOKIE['ulogin']) and isset($_COOKIE['upassword'])
         and is_string($_COOKIE['ulogin']) and is_string($_COOKIE['upassword'])) {
     $osbbcLogin = $_COOKIE['ulogin'];
     $osbbcHash = $_COOKIE['upassword'];
 
     // в форму входа ввели номер лицевого счёта: подставляем настоящий логин
-    if (preg_match('/^\d{1,20}$/', $osbbcLogin) and ! osbbc_checkAuth($osbbcLogin, $osbbcHash)) {
+    if (preg_match('/^[\p{L}\p{N}]{1,20}$/u', $osbbcLogin) and ! osbbc_checkAuth($osbbcLogin, $osbbcHash)) {
         $osbbcReal = osbbc_findLoginByAccount($osbbcLogin, $osbbcHash);
         if ($osbbcReal !== '') {
             setcookie('ulogin', $osbbcReal, time() + 2592000);

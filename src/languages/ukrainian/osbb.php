@@ -136,9 +136,9 @@ $lang['def']['Premises not charged in this month'] = 'Приміщення бе�
 $lang['def']['Charge the rest'] = 'Донарахувати решті';
 
 // Номер лицевого счёта и журнал запросов банка
-$lang['def']['Account number must contain only digits, allowed length'] = 'Номер особового рахунку має складатися лише з цифр, допустима довжина';
+$lang['def']['Account number must contain only letters and digits, allowed length'] = 'Номер особового рахунку може містити лише літери та цифри, допустима довжина';
 $lang['def']['This account number is already used in this OSBB, next free number is'] = 'Такий номер особового рахунку вже є в цьому ОСББ, наступний вільний номер:';
-$lang['def']['digits'] = 'цифр';
+$lang['def']['letters and digits'] = 'літер і цифр';
 $lang['def']['No bank requests yet'] = 'Запитів від банку ще немає';
 $lang['def']['Bank requests log'] = 'Журнал запитів банку';
 $lang['def']['Request'] = 'Запит';
@@ -270,3 +270,12 @@ $lang['def']['buildings created'] = 'створено будинків';
 $lang['def']['Rows that were not imported'] = 'Рядки, які не імпортовано';
 $lang['def']['Checked file not found or expired, upload the file again'] = 'Перевірений файл не знайдено або він застарів, завантажте файл ще раз';
 $lang['def']['Import result'] = 'Результат імпорту';
+
+// Файл задолженности для ПриватБанка
+$lang['def']['Debt file for PrivatBank'] = 'Файл боргів для ПриватБанку';
+$lang['def']['No premises with account numbers to export'] = 'Немає приміщень з номерами особових рахунків для вивантаження';
+$lang['def']['File is too large to export'] = 'Файл завеликий для вивантаження';
+$lang['def']['Rows in file'] = 'Рядків у файлі';
+$lang['def']['total overpayment'] = 'загальна переплата';
+$lang['def']['Download file for PrivatBank'] = 'Завантажити файл для ПриватБанку';
+$lang['def']['Premises without account number are not exported'] = 'Приміщення без номера особового рахунку не вивантажуються';

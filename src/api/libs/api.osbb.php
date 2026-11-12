@@ -540,6 +540,9 @@ class Osbb {
         if (!empty($all)) {
             foreach ($all as $each) {
                 $busy[$each['account']] = true;
+                if (!preg_match('/^\d+$/', $each['account'])) {
+                    continue; // номера с буквами в автоматической нумерации не участвуют
+                }
                 $digits = ltrim($each['account'], '0');
                 $digits = ($digits === '') ? '0' : $digits;
                 if (strlen($digits) > strlen($max) or ( strlen($digits) == strlen($max) and strcmp($digits, $max) > 0)) {
@@ -572,7 +575,7 @@ class Osbb {
      * @return string
      */
     protected function accountHint() {
-        return (__('Account') . ' (' . __('digits') . ': ' . $this->accountRange() . ')');
+        return (__('Account') . ' (' . __('letters and digits') . ': ' . $this->accountRange() . ')');
     }
 
     /**
@@ -606,8 +609,8 @@ class Osbb {
             // пустое поле — номер выдаётся автоматически
             $account = $this->proposeAccount($data['agentid']);
         }
-        if (!preg_match('/^\d{' . $this->accountMinLength . ',' . $this->accountMaxLength . '}$/', $account)) {
-            $errors[] = __('Account number must contain only digits, allowed length') . ': ' . $this->accountRange();
+        if (!preg_match('/^[\p{L}\p{N}]{' . $this->accountMinLength . ',' . $this->accountMaxLength . '}$/u', $account)) {
+            $errors[] = __('Account number must contain only letters and digits, allowed length') . ': ' . $this->accountRange();
         } elseif (isset($this->agents[$data['agentid']])) {
             $sameAccount = simple_query("SELECT `login` FROM `" . self::TABLE_PREMISES . "` WHERE `agentid`=" . $this->q($data['agentid'])
                     . " AND `account`=" . $this->q($account));

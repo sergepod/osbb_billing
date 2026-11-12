@@ -39,7 +39,7 @@ class OsbbImport extends OsbbNotify {
      */
     protected function columnAliases() {
         return (array(
-            'account' => array('особовий рахунок', 'лицевой счет', 'рахунок', 'счет', 'о/р', 'л/с', 'account'),
+            'account' => array('особовий рахунок', 'лицевой счет', 'рахунок', 'счет', 'о/р', 'л/с', 'account', 'ls'),
             'city' => array('місто', 'город', 'населений пункт', 'населенный пункт', 'city'),
             'street' => array('вулиця', 'улица', 'street'),
             'build' => array('будинок', 'дом', 'номер будинку', 'номер дома', 'build', 'building'),
@@ -447,7 +447,7 @@ class OsbbImport extends OsbbNotify {
         $accountsRaw = simple_queryall("SELECT `account`,`parent_login` FROM `" . self::TABLE_PREMISES . "` WHERE `agentid`=" . $this->q($plan['agentid']) . " AND `account` IS NOT NULL");
         if (!empty($accountsRaw)) {
             foreach ($accountsRaw as $each) {
-                $existingAccounts[$each['account']] = empty($each['parent_login']);
+                $existingAccounts[mb_strtoupper($each['account'], 'UTF-8')] = empty($each['parent_login']);
             }
         }
 
@@ -571,10 +571,11 @@ class OsbbImport extends OsbbNotify {
                 $item['account'] = str_pad($item['account'], $this->accountMinLength, '0', STR_PAD_LEFT);
             }
             if ($item['account'] !== '') {
-                if (isset($seenAccounts[$item['account']])) {
-                    $errors[] = __('Same account number is repeated in file, first row') . ' ' . $seenAccounts[$item['account']];
+                $accountKey = mb_strtoupper($item['account'], 'UTF-8');
+                if (isset($seenAccounts[$accountKey])) {
+                    $errors[] = __('Same account number is repeated in file, first row') . ' ' . $seenAccounts[$accountKey];
                 } else {
-                    $seenAccounts[$item['account']] = $item['row'];
+                    $seenAccounts[$accountKey] = $item['row'];
                 }
             }
 
@@ -610,7 +611,7 @@ class OsbbImport extends OsbbNotify {
                     'date_from' => $plan['date_from'],
                 ));
                 foreach ($checked['errors'] as $eachError) {
-                    if ($item['account'] === '' and strpos($eachError, __('Account number must contain only digits, allowed length')) === 0) {
+                    if ($item['account'] === '' and strpos($eachError, __('Account number must contain only letters and digits, allowed length')) === 0) {
                         continue; // пустой номер будет выдан автоматически при создании
                     }
                     $errors[] = $eachError;
@@ -632,7 +633,7 @@ class OsbbImport extends OsbbNotify {
         $fileAccounts = array();
         foreach ($plan['items'] as $item) {
             if ($item['status'] == 'new' and $item['account'] !== '' and $item['parent'] === '') {
-                $fileAccounts[$item['account']] = true;
+                $fileAccounts[mb_strtoupper($item['account'], 'UTF-8')] = true;
             }
         }
         foreach ($plan['items'] as $key => $item) {
@@ -644,8 +645,9 @@ class OsbbImport extends OsbbNotify {
                 $parent = str_pad($parent, $this->accountMinLength, '0', STR_PAD_LEFT);
             }
             $plan['items'][$key]['parent'] = $parent;
-            $known = (isset($fileAccounts[$parent]) or ( isset($existingAccounts[$parent]) and $existingAccounts[$parent]));
-            if (!$known or $parent === $item['account']) {
+            $parentKey = mb_strtoupper($parent, 'UTF-8');
+            $known = (isset($fileAccounts[$parentKey]) or ( isset($existingAccounts[$parentKey]) and $existingAccounts[$parentKey]));
+            if (!$known or $parentKey === mb_strtoupper($item['account'], 'UTF-8')) {
                 $plan['items'][$key]['status'] = 'error';
                 $plan['items'][$key]['errors'] = array(__('Linked apartment account not found') . ': ' . $item['parent']);
                 $plan['countErrors'] ++;

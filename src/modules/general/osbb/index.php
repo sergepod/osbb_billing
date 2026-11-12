@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbImport();
+        $osbb = new OsbbExport();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -122,6 +122,19 @@ if (cfr('OSBB')) {
             } else {
                 show_error(__('Access denied'));
             }
+        } elseif ($action == 'privatfile') {
+            // файл задолженности для ПриватБанка
+            $agentId = ubRouting::get('agentid', 'int');
+            $errors = array();
+            if (ubRouting::get('download') == 'xls') {
+                // при успехе работа завершается внутри метода
+                $errors[] = $osbb->sendPrivatDebtFile($agentId);
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            show_window(__('Debt file for PrivatBank'), $osbb->renderPrivatDebtScreen($agentId));
         } elseif ($action == 'import') {
             // импорт помещений и начальных остатков
             if (cfr('OSBBIMPORT')) {
