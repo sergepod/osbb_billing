@@ -12,7 +12,7 @@ if (ubRouting::get('action') == 'osbbnotify') {
         $osbbNotifyProcess = new StarDust('OSBBNOTIFY');
         if ($osbbNotifyProcess->notRunning()) {
             $osbbNotifyProcess->start();
-            $osbbNotify = new OsbbNotify();
+            $osbbNotify = new OsbbCommunity();
             $osbbNotifySummary = $osbbNotify->runScheduled();
             $osbbNotifyProcess->stop();
             die('OK: OSBB NOTIFY ' . $osbbNotifySummary);

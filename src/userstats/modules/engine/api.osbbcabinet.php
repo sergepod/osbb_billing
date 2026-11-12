@@ -362,6 +362,11 @@ function osbbc_render($login) {
         show_window(osbbc_t('linked'), $linked);
     }
 
+    // объявления, опросы, обращения, должники, документы, контакты
+    if (function_exists('osbbcm_render')) {
+        osbbcm_render($login, $premise);
+    }
+
     // получение квитанций
     $inputs = wf_HiddenInput('osbbprefs', 'true');
     $inputs .= wf_CheckInput('notify_email', osbbc_t('by_email'), true, !empty($premise['notify_email']));

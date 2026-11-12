@@ -604,12 +604,12 @@ class OsbbNotify extends OsbbReports {
         if (empty($rows)) {
             $result .= $this->messages->getStyledMessage(__('Nothing has been sent yet'), 'info');
         } else {
-            $kinds = array('receipt' => __('Receipt'), 'debt' => __('Debt SMS'));
+            $kinds = array('receipt' => __('Receipt'), 'debt' => __('Debt SMS'), 'remind' => __('Payment reminder'), 'announce' => __('Announcement'));
             $cells = wf_TableCell(__('Date')) . wf_TableCell(__('Type')) . wf_TableCell(__('Month')) . wf_TableCell(__('Account'))
                     . wf_TableCell(__('Amount')) . wf_TableCell(__('Channel')) . wf_TableCell(__('Result'));
             $tableRows = wf_TableRow($cells, 'row1');
             foreach ($rows as $each) {
-                $cells = wf_TableCell($this->h($each['sent_at'])) . wf_TableCell($kinds[$each['kind']]) . wf_TableCell($this->h($each['period']))
+                $cells = wf_TableCell($this->h($each['sent_at'])) . wf_TableCell(isset($kinds[$each['kind']]) ? $kinds[$each['kind']] : $this->h($each['kind'])) . wf_TableCell($this->h($each['period']))
                         . wf_TableCell(wf_Link(self::URL_ME . '&username=' . $each['login'], $this->h($this->accountOf($each['login']))))
                         . wf_TableCell($this->h($each['amount'])) . wf_TableCell($this->h($each['channel']))
                         . wf_TableCell(($each['status'] == 'sent') ? __('Queued') : __('Failed'));

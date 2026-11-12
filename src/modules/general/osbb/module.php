@@ -6,4 +6,5 @@ $this->registerModule($module, 'main', __('OSBB'), 'osbb_billing', array(
     'OSBBRATES' => __('right to change OSBB rates'),
     'OSBBCHARGE' => __('right to run OSBB charges and close periods'),
     'OSBBIMPORT' => __('right to import OSBB premises'),
+    'OSBBCOMM' => __('right to manage OSBB announcements, requests, polls and documents'),
 ));

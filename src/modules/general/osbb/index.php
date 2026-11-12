@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbExport();
+        $osbb = new OsbbCommunity();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -122,6 +122,90 @@ if (cfr('OSBB')) {
             } else {
                 show_error(__('Access denied'));
             }
+        } elseif ($action == 'dashboard') {
+            // сводка для правления
+            show_window('', $osbb->renderControls());
+            show_window(__('OSBB dashboard'), $osbb->renderDashboard(ubRouting::get('agentid', 'int')));
+        } elseif ($action == 'community') {
+            // объявления, заявки, опросы, документы, настройки общения с жильцами
+            $agentId = ubRouting::get('agentid', 'int');
+            $tab = ubRouting::get('tab');
+            $tab = (is_string($tab) and preg_match('/^[a-z]{1,20}$/', $tab)) ? $tab : 'announcements';
+            $canManage = cfr($osbb::RIGHT_COMM);
+            $errors = array();
+            $notices = array();
+            $communityUrl = $osbb::URL_ME . '&action=community&agentid=' . $agentId . '&tab=' . $tab;
+            if (ubRouting::checkGet('getdocument')) {
+                // при успехе работа завершается внутри метода
+                $errors[] = $osbb->sendDocument(ubRouting::get('getdocument', 'int'));
+            }
+            if ($canManage) {
+                $done = false;
+                $actionError = '';
+                if (ubRouting::checkPost('osbbaddannouncement')) {
+                    $announceResult = $osbb->addAnnouncement($agentId, ubRouting::post('title'), ubRouting::post('body'), ubRouting::checkPost('send'));
+                    $actionError = $announceResult['error'];
+                    if (empty($actionError) and is_array($announceResult['sent'])) {
+                        $notices[] = __('Announcement sent') . ': email ' . $announceResult['sent']['email'] . ', Telegram ' . $announceResult['sent']['telegram']
+                                . ', ' . __('premises without email and Telegram') . ': ' . $announceResult['sent']['nochannel'];
+                    } else {
+                        $done = empty($actionError);
+                    }
+                } elseif (ubRouting::checkGet('deleteannouncement')) {
+                    $osbb->deleteAnnouncement(ubRouting::get('deleteannouncement', 'int'));
+                    $done = true;
+                } elseif (ubRouting::checkPost('osbbupdaterequest')) {
+                    $actionError = $osbb->updateRequest(ubRouting::post('osbbupdaterequest', 'int'), ubRouting::post('status'), ubRouting::post('reply'));
+                    $done = empty($actionError);
+                } elseif (ubRouting::checkPost('osbbaddpoll')) {
+                    $actionError = $osbb->addPoll($agentId, ubRouting::post('title'), ubRouting::post('body'), ubRouting::post('options'));
+                    $done = empty($actionError);
+                } elseif (ubRouting::checkGet('closepoll')) {
+                    $osbb->closePoll(ubRouting::get('closepoll', 'int'));
+                    $done = true;
+                } elseif (ubRouting::checkGet('deletepoll')) {
+                    $osbb->deletePoll(ubRouting::get('deletepoll', 'int'));
+                    $done = true;
+                } elseif (ubRouting::checkPost('osbbadddocument')) {
+                    $actionError = $osbb->addDocument($agentId, ubRouting::post('title'), isset($_FILES['osbbdocfile']) ? $_FILES['osbbdocfile'] : array());
+                    $done = empty($actionError);
+                } elseif (ubRouting::checkGet('deletedocument')) {
+                    $osbb->deleteDocument(ubRouting::get('deletedocument', 'int'));
+                    $done = true;
+                } elseif (ubRouting::checkPost('osbbsavecommunity')) {
+                    $actionError = $osbb->saveCommunitySettings($agentId, array(
+                        'debtors_public' => ubRouting::post('debtors_public'),
+                        'remind_enabled' => ubRouting::post('remind_enabled'),
+                        'remind_day' => ubRouting::post('remind_day'),
+                        'contacts' => ubRouting::post('contacts'),
+                    ));
+                    $done = empty($actionError);
+                } elseif (ubRouting::checkGet('sendreminders')) {
+                    $remindResult = $osbb->sendPayReminders($agentId);
+                    $notices[] = __('Payment reminders queued') . ': email ' . $remindResult['email'] . ', Telegram ' . $remindResult['telegram']
+                            . ', ' . __('premises with debt') . ': ' . $remindResult['debtors'] . ', ' . __('already sent today') . ': ' . $remindResult['already']
+                            . ', ' . __('premises without email and Telegram') . ': ' . $remindResult['nochannel'];
+                }
+                if ($done) {
+                    ubRouting::nav($communityUrl);
+                }
+                if (!empty($actionError)) {
+                    $errors[] = $actionError;
+                }
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            if (!empty($notices)) {
+                $noticeHelper = new UbillingMessageHelper();
+                $noticeBody = '';
+                foreach ($notices as $eachNotice) {
+                    $noticeBody .= $noticeHelper->getStyledMessage(htmlspecialchars($eachNotice, ENT_QUOTES, 'UTF-8'), 'success');
+                }
+                show_window('', $noticeBody);
+            }
+            show_window(__('Residents'), $osbb->renderCommunity($agentId, $tab, $canManage));
         } elseif ($action == 'privatfile') {
             // файл задолженности для ПриватБанка
             $agentId = ubRouting::get('agentid', 'int');

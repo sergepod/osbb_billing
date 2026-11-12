@@ -98,3 +98,4 @@ fi
 
 echo "Готово. Заполните OSBB_SERVICE_ID и OSBB_TARIFF в config/alter.ini"
 echo "и выдайте администраторам права OSBB и OSBBEDIT."
+echo "Право OSBBCOMM — объявления, обращения, опросы и документы; только OSBB — просмотр без изменений."

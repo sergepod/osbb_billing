@@ -209,3 +209,80 @@ SET @osbb_sql := IF(@osbb_col = 0,
 PREPARE osbb_stmt FROM @osbb_sql;
 EXECUTE osbb_stmt;
 DEALLOCATE PREPARE osbb_stmt;
+
+-- версия 1.2: сводка, объявления, заявки, документы, опросы, напоминания об оплате
+
+-- журнал доставки: добавлены напоминания и объявления
+ALTER TABLE `osbb_delivery` MODIFY `kind` enum('receipt','debt','remind','announce') NOT NULL;
+
+CREATE TABLE IF NOT EXISTS `osbb_community_settings` (
+  `agentid` int NOT NULL,
+  `debtors_public` tinyint(1) NOT NULL DEFAULT '0',
+  `remind_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `remind_day` int NOT NULL DEFAULT '15',
+  `contacts` text,
+  PRIMARY KEY (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_announcements` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `body` text NOT NULL,
+  `created_at` datetime NOT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `agentid` (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_requests` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `login` varchar(50) NOT NULL,
+  `body` text NOT NULL,
+  `status` enum('new','work','done') NOT NULL DEFAULT 'new',
+  `reply` text,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime DEFAULT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `agent_status` (`agentid`, `status`),
+  KEY `login` (`login`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_documents` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `filename` varchar(100) NOT NULL,
+  `origname` varchar(200) NOT NULL DEFAULT '',
+  `size` int NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `agentid` (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_polls` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `body` text,
+  `options` text NOT NULL,
+  `status` enum('open','closed') NOT NULL DEFAULT 'open',
+  `created_at` datetime NOT NULL,
+  `closed_at` datetime DEFAULT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `agentid` (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_poll_votes` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `poll_id` int NOT NULL,
+  `login` varchar(50) NOT NULL,
+  `option_idx` int NOT NULL,
+  `voted_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `poll_login` (`poll_id`, `login`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
