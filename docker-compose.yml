@@ -1,0 +1,20 @@
+# Демонстрационный запуск: docker compose up -d --build
+# Биллинг:        http://localhost:8080  (admin / demo; ревизор: revizor / revizor1)
+# Кабинет жильца: http://localhost:8082  (лицевой счёт и пароль — см. docs/DOCKER.md)
+# OpenPayz:       http://localhost:8081
+services:
+  osbb:
+    build: .
+    image: osbb-billing-demo
+    container_name: osbb-billing-demo
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+      - "8082:8082"
+    volumes:
+      - osbb_db:/var/lib/mysql
+      - osbb_content:/var/www/billing/content
+volumes:
+  osbb_db:
+  osbb_content:
