@@ -33,6 +33,9 @@ RUN mkdir -p /var/www/billing && cd /var/www/billing \
 COPY docker/php.ini /etc/php/8.3/cli/conf.d/99-ubilling.ini
 COPY docker/stargazer/ /etc/stargazer/conf-enabled.d/
 COPY . /opt/osbb_billing
+# после клонирования в Windows у скриптов могут оказаться переводы строк CRLF
+RUN find /opt/osbb_billing/docker /opt/osbb_billing/install -type f \( -name '*.sh' -o -name '*.sql' -o -name '*.ini' \) -exec sed -i 's/\r$//' {} + \
+ && sed -i 's/\r$//' /etc/stargazer/conf-enabled.d/*.conf /etc/php/8.3/cli/conf.d/99-ubilling.ini
 RUN rm -f /etc/stargazer/conf-enabled.d/mod_cap_ether.conf /etc/stargazer/conf-enabled.d/mod_ia.conf \
           /etc/stargazer/conf-enabled.d/mod_ping.conf /etc/stargazer/conf-enabled.d/store_files.conf \
  && chmod +x /opt/osbb_billing/docker/entrypoint.sh /opt/osbb_billing/install/*.sh

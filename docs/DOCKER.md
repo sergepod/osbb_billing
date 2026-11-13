@@ -69,6 +69,11 @@ curl -s "http://localhost:8081/frontend/osbbprivat/?agent=1&key=demo-secret-osbb
 - Ежедневные задачи (начисление 1-го числа, квитанции, напоминания) запускает сам контейнер раз в сутки после 9:00.
 - Пароли, ключ удалённого API и секреты платёжного модуля — общеизвестные демонстрационные. **Не открывайте контейнер в интернет и не вносите в него настоящие данные жильцов.**
 
+## Если не запускается (Windows)
+
+- `unable to get image ...: unexpected end of JSON input` или `Docker Desktop is unable to start` — не работает сам Docker Desktop, а не сборка. Откройте Docker Desktop и дождитесь надписи «Engine running»; после `wsl --update` выполните `wsl --shutdown` и запустите Docker Desktop заново, при необходимости перезагрузите компьютер. Проверка: `docker run hello-world` должна напечатать «Hello from Docker!».
+- Клонируйте репозиторий в свою папку (например, `C:\Users\<имя>\osbb_billing`), а не в `C:\Windows\system32`.
+
 ## Управление
 
 ```sh

@@ -1,0 +1,14 @@
+# файлы, которые выполняются или читаются в Linux, всегда с переводами строк LF —
+# иначе после клонирования в Windows контейнер не запускается
+*.sh text eol=lf
+*.php text eol=lf
+*.sql text eol=lf
+*.ini text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.gz binary
+*.xlsx binary
+*.ttf binary
+*.z binary
+docker/demo-content/** binary
