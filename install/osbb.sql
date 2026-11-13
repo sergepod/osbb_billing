@@ -306,3 +306,16 @@ SET @osbb_sql = IF(@osbb_col = 0, 'ALTER TABLE `osbb_vehicles` ADD COLUMN `phone
 PREPARE osbb_stmt FROM @osbb_sql;
 EXECUTE osbb_stmt;
 DEALLOCATE PREPARE osbb_stmt;
+
+-- версия 1.5: справочник нужных контактов
+CREATE TABLE IF NOT EXISTS `osbb_contacts` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `category` varchar(80) NOT NULL DEFAULT '',
+  `name` varchar(150) NOT NULL,
+  `phone` varchar(100) NOT NULL DEFAULT '',
+  `note` varchar(250) NOT NULL DEFAULT '',
+  `sort` int NOT NULL DEFAULT '100',
+  PRIMARY KEY (`id`),
+  KEY `agentid` (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;

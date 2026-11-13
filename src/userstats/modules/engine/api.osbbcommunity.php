@@ -49,7 +49,10 @@ function osbbcm_t($key) {
             'document' => 'Документ',
             'download' => 'Завантажити',
             'doc_error' => 'Не вдалося отримати документ. Спробуйте пізніше.',
-            'contacts' => 'Контакти',
+            'contacts' => 'Довідник потрібних контактів',
+            'ct_name' => 'Назва',
+            'ct_phone' => 'Телефон',
+            'ct_note' => 'Примітка',
             'vehicles' => 'Автомобілі',
             'my_vehicles' => 'Мої автомобілі',
             'veh_make' => 'Марка і модель',
@@ -114,7 +117,10 @@ function osbbcm_t($key) {
             'document' => 'Документ',
             'download' => 'Скачать',
             'doc_error' => 'Не удалось получить документ. Попробуйте позже.',
-            'contacts' => 'Контакты',
+            'contacts' => 'Справочник нужных контактов',
+            'ct_name' => 'Название',
+            'ct_phone' => 'Телефон',
+            'ct_note' => 'Примечание',
             'vehicles' => 'Автомобили',
             'my_vehicles' => 'Мои автомобили',
             'veh_make' => 'Марка и модель',
@@ -515,8 +521,37 @@ function osbbcm_render($login, $premise) {
         show_window(osbbcm_t('documents'), wf_TableBody($rows, '100%', 0, 'mobile-table'));
     }
 
-    // контакты
+    // справочник нужных контактов: записи по разделам, затем свободный текст из настроек
+    $body = '';
+    $contacts = simple_queryall("SELECT * FROM `osbb_contacts` WHERE `agentid`=" . osbbc_q($agentId) . " ORDER BY `sort`, `category`, `name`, `id`");
+    if (!empty($contacts)) {
+        $groups = array();
+        foreach ($contacts as $each) {
+            $groups[$each['category']][] = $each;
+        }
+        foreach ($groups as $category => $items) {
+            if ($category !== '') {
+                $body .= wf_tag('p') . wf_tag('b') . osbbc_h($category) . wf_tag('b', true) . wf_tag('p', true);
+            }
+            $rows = wf_TableRow(wf_TableCell(osbbcm_t('ct_name'), '40%') . wf_TableCell(osbbcm_t('ct_phone'), '25%') . wf_TableCell(osbbcm_t('ct_note')), 'row1');
+            foreach ($items as $each) {
+                // каждый номер — отдельная ссылка для звонка
+                $phones = array();
+                foreach (preg_split('/[,;]/', $each['phone']) as $number) {
+                    $number = trim($number);
+                    if ($number !== '') {
+                        $phones[] = wf_Link('tel:' . preg_replace('/[^0-9+]/', '', $number), osbbc_h($number));
+                    }
+                }
+                $rows .= wf_TableRow(wf_TableCell(osbbc_h($each['name'])) . wf_TableCell(implode(wf_tag('br'), $phones)) . wf_TableCell(osbbc_h($each['note'])), 'row3');
+            }
+            $body .= wf_TableBody($rows, '100%', 0, 'mobile-table');
+        }
+    }
     if (!empty($settings) and trim((string) $settings['contacts']) !== '') {
-        show_window(osbbcm_t('contacts'), nl2br(osbbc_h($settings['contacts'])));
+        $body .= wf_tag('p') . nl2br(osbbc_h($settings['contacts'])) . wf_tag('p', true);
+    }
+    if ($body !== '') {
+        show_window(osbbcm_t('contacts'), $body);
     }
 }

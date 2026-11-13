@@ -13,6 +13,7 @@ class OsbbCommunity extends OsbbExport {
     const TABLE_POLLS = 'osbb_polls';
     const TABLE_VOTES = 'osbb_poll_votes';
     const TABLE_VEHICLES = 'osbb_vehicles';
+    const TABLE_CONTACTS = 'osbb_contacts';
 
     /**
      * Сколько автомобилей можно записать на одно помещение
@@ -829,6 +830,7 @@ class OsbbCommunity extends OsbbExport {
             'polls' => __('Polls'),
             'documents' => __('Documents'),
             'vehicles' => __('Vehicles'),
+            'contacts' => __('Contacts directory'),
             'settings' => __('Residents settings'),
         ));
     }
@@ -864,6 +866,8 @@ class OsbbCommunity extends OsbbExport {
             $result .= $this->renderPollsTab($agentId, $base, $canManage);
         } elseif ($tab == 'documents') {
             $result .= $this->renderDocumentsTab($agentId, $base, $canManage);
+        } elseif ($tab == 'contacts') {
+            $result .= $this->renderContactsTab($agentId, $base, $canManage);
         } elseif ($tab == 'vehicles') {
             $result .= $this->renderVehiclesTab($agentId, $base, $canManage);
         } elseif ($tab == 'settings') {
@@ -1136,6 +1140,120 @@ class OsbbCommunity extends OsbbExport {
     public function deleteVehicle($id) {
         nr_query("DELETE FROM `" . self::TABLE_VEHICLES . "` WHERE `id`=" . $this->q(intval($id)));
         log_register('OSBB VEHICLE DELETE [' . intval($id) . ']');
+    }
+
+    // ---------------------------------------------------------------
+    // Справочник нужных контактов
+    // ---------------------------------------------------------------
+
+    /**
+     * Контакты справочника ОСББ по порядку: раздел, порядок, название
+     *
+     * @param int $agentId
+     *
+     * @return array
+     */
+    public function getContacts($agentId) {
+        $result = simple_queryall("SELECT * FROM `" . self::TABLE_CONTACTS . "` WHERE `agentid`=" . $this->q(intval($agentId))
+                . " ORDER BY `sort`, `category`, `name`, `id`");
+        return (empty($result) ? array() : $result);
+    }
+
+    /**
+     * Добавляет контакт в справочник или изменяет существующий
+     *
+     * @param int $agentId
+     * @param int $id 0 — новый контакт
+     * @param array $input category, name, phone, note, sort
+     *
+     * @return string текст ошибки или пустая строка
+     */
+    public function saveContact($agentId, $id, $input) {
+        $agentId = intval($agentId);
+        $id = intval($id);
+        if (!isset($this->agents[$agentId])) {
+            return (__('OSBB is not selected'));
+        }
+        $name = self::cleanText(isset($input['name']) ? $input['name'] : '', 150);
+        $phone = self::cleanText(isset($input['phone']) ? $input['phone'] : '', 100);
+        if ($name === '') {
+            return (__('Contact name is required'));
+        }
+        if ($phone !== '' and ! preg_match('/^[0-9+() ,;\-]+$/', $phone)) {
+            return (__('Contact phone may contain digits, spaces, brackets, hyphens and plus; several numbers are separated by commas'));
+        }
+        $sort = isset($input['sort']) ? trim((string) $input['sort']) : '';
+        $sort = preg_match('/^\d{1,4}$/', $sort) ? intval($sort) : 100;
+        $set = "`category`=" . $this->q(self::cleanText(isset($input['category']) ? $input['category'] : '', 80)) . ", `name`=" . $this->q($name)
+                . ", `phone`=" . $this->q($phone) . ", `note`=" . $this->q(self::cleanText(isset($input['note']) ? $input['note'] : '', 250)) . ", `sort`=" . $this->q($sort);
+        if ($id > 0) {
+            $row = simple_query("SELECT `id` FROM `" . self::TABLE_CONTACTS . "` WHERE `id`=" . $this->q($id) . " AND `agentid`=" . $this->q($agentId));
+            if (empty($row)) {
+                return (__('Contact not found'));
+            }
+            nr_query("UPDATE `" . self::TABLE_CONTACTS . "` SET " . $set . " WHERE `id`=" . $this->q($id));
+            log_register('OSBB CONTACT CHANGE [' . $id . ']');
+        } else {
+            nr_query("INSERT INTO `" . self::TABLE_CONTACTS . "` SET `agentid`=" . $this->q($agentId) . ", " . $set);
+            log_register('OSBB CONTACT ADD AGENT [' . $agentId . ']');
+        }
+        return ('');
+    }
+
+    /**
+     * Удаляет контакт из справочника
+     *
+     * @param int $id
+     *
+     * @return void
+     */
+    public function deleteContact($id) {
+        nr_query("DELETE FROM `" . self::TABLE_CONTACTS . "` WHERE `id`=" . $this->q(intval($id)));
+        log_register('OSBB CONTACT DELETE [' . intval($id) . ']');
+    }
+
+    protected function renderContactsTab($agentId, $base, $canManage) {
+        $result = '';
+        if ($canManage) {
+            $inputs = wf_HiddenInput('osbbsavecontact', '0');
+            $inputs .= wf_TextInput('category', __('Contact section, for example: Emergency services'), '', true, 40);
+            $inputs .= wf_TextInput('name', __('Contact name'), '', true, 40);
+            $inputs .= wf_TextInput('phone', __('Phone, several numbers separated by commas'), '', true, 40);
+            $inputs .= wf_TextInput('note', __('Contact note: working hours, address'), '', true, 60);
+            $inputs .= wf_TextInput('sort', __('Order in the list, smaller is higher'), '100', true, 4);
+            $inputs .= wf_Submit(__('Save'));
+            $result .= wf_tag('h3') . __('New contact') . wf_tag('h3', true) . wf_Form($base, 'POST', $inputs, 'glamour') . wf_CleanDiv();
+        }
+        $all = $this->getContacts($agentId);
+        if (empty($all)) {
+            return ($result . $this->messages->getStyledMessage(__('No contacts yet'), 'info'));
+        }
+        $cells = wf_TableCell(__('Contact section')) . wf_TableCell(__('Contact name')) . wf_TableCell(__('Phone')) . wf_TableCell(__('Contact note')) . wf_TableCell(__('Order'));
+        if ($canManage) {
+            $cells .= wf_TableCell(__('Actions'));
+        }
+        $rows = wf_TableRow($cells, 'row1');
+        foreach ($all as $each) {
+            if ($canManage) {
+                // строка — форма: поля привязаны к ней атрибутом form
+                $formId = 'osbbcontact' . intval($each['id']);
+                $field = function ($name, $value, $size) use ($formId) {
+                    return (wf_tag('input', false, '', 'type="text" name="' . $name . '" value="' . htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8') . '" size="' . $size . '" form="' . $formId . '"'));
+                };
+                $cells = wf_TableCell($field('category', $each['category'], 22)) . wf_TableCell($field('name', $each['name'], 28)) . wf_TableCell($field('phone', $each['phone'], 22))
+                        . wf_TableCell($field('note', $each['note'], 30)) . wf_TableCell($field('sort', $each['sort'], 3));
+                $form = wf_tag('form', false, '', 'id="' . $formId . '" action="' . $base . '" method="POST" style="display:inline;"')
+                        . wf_HiddenInput('osbbsavecontact', $each['id']) . wf_Submit(__('Save')) . wf_tag('form', true);
+                $cells .= wf_TableCell($form . ' ' . $this->deleteLink($base . '&deletecontact=' . $each['id']));
+            } else {
+                $cells = wf_TableCell($this->h($each['category'])) . wf_TableCell($this->h($each['name'])) . wf_TableCell($this->h($each['phone']))
+                        . wf_TableCell($this->h($each['note'])) . wf_TableCell(intval($each['sort']));
+            }
+            $rows .= wf_TableRow($cells, 'row5');
+        }
+        $result .= wf_TableBody($rows, '100%', '0', '');
+        $result .= wf_tag('p') . __('Residents see the directory in the cabinet, grouped by section; phones are shown as call links') . wf_tag('p', true);
+        return ($result);
     }
 
     protected function renderVehiclesTab($agentId, $base, $canManage) {

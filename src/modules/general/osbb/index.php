@@ -185,6 +185,18 @@ if (cfr('OSBB')) {
                 } elseif (ubRouting::checkGet('deletevehicle')) {
                     $osbb->deleteVehicle(ubRouting::get('deletevehicle', 'int'));
                     $done = true;
+                } elseif (ubRouting::checkPost('osbbsavecontact', false)) {
+                    $actionError = $osbb->saveContact($agentId, ubRouting::post('osbbsavecontact', 'int'), array(
+                        'category' => ubRouting::post('category'),
+                        'name' => ubRouting::post('name'),
+                        'phone' => ubRouting::post('phone'),
+                        'note' => ubRouting::post('note'),
+                        'sort' => ubRouting::post('sort'),
+                    ));
+                    $done = empty($actionError);
+                } elseif (ubRouting::checkGet('deletecontact')) {
+                    $osbb->deleteContact(ubRouting::get('deletecontact', 'int'));
+                    $done = true;
                 } elseif (ubRouting::checkPost('osbbsavecommunity')) {
                     $actionError = $osbb->saveCommunitySettings($agentId, array(
                         'debtors_public' => ubRouting::post('debtors_public'),
