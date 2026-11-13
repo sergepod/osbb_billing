@@ -319,3 +319,47 @@ CREATE TABLE IF NOT EXISTS `osbb_contacts` (
   PRIMARY KEY (`id`),
   KEY `agentid` (`agentid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- версия 1.6: банковские выписки и разнесение платежей
+CREATE TABLE IF NOT EXISTS `osbb_bank_statements` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `agentid` int NOT NULL,
+  `filename` varchar(200) NOT NULL DEFAULT '',
+  `iban` varchar(40) NOT NULL DEFAULT '',
+  `period` varchar(60) NOT NULL DEFAULT '',
+  `uploaded_at` datetime NOT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `agentid` (`agentid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_bank_rows` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `statement_id` int NOT NULL,
+  `agentid` int NOT NULL,
+  `rowkey` varchar(64) NOT NULL,
+  `doc_no` varchar(40) NOT NULL DEFAULT '',
+  `ref` varchar(60) NOT NULL DEFAULT '',
+  `op_date` datetime NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `purpose` varchar(500) NOT NULL DEFAULT '',
+  `payer_name` varchar(200) NOT NULL DEFAULT '',
+  `payer_code` varchar(20) NOT NULL DEFAULT '',
+  `payer_iban` varchar(40) NOT NULL DEFAULT '',
+  `login` varchar(50) NOT NULL DEFAULT '',
+  `matched` enum('account','token','apartment','payer','manual','none') NOT NULL DEFAULT 'none',
+  `status` enum('new','posted','skipped') NOT NULL DEFAULT 'new',
+  `posted_at` datetime DEFAULT NULL,
+  `admin` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `agent_rowkey` (`agentid`, `rowkey`),
+  KEY `statement_id` (`statement_id`),
+  KEY `login` (`login`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `osbb_bank_payers` (
+  `agentid` int NOT NULL,
+  `payer_key` varchar(64) NOT NULL,
+  `login` varchar(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`agentid`, `payer_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;

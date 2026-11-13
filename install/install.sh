@@ -70,6 +70,12 @@ OSBB_SMS_HOUR_FROM=9
 OSBB_SMS_HOUR_TO=20
 EOF
 fi
+if ! grep -q "^OSBB_BANK_CASHTYPE" "$ALTER"; then
+    cat >> "$ALTER" <<'EOF'
+;ID типа платежа (справочник «Типы платежей»), которым зачисляются платежи по банковской выписке ОСББ
+OSBB_BANK_CASHTYPE=1
+EOF
+fi
 
 PLUGINS="$UB_DIR/config/plugins.ini"
 if ! grep -q "^\[osbb\]" "$PLUGINS"; then
@@ -99,3 +105,4 @@ fi
 echo "Готово. Заполните OSBB_SERVICE_ID и OSBB_TARIFF в config/alter.ini"
 echo "и выдайте администраторам права OSBB и OSBBEDIT."
 echo "Право OSBBCOMM — объявления, обращения, опросы и документы; только OSBB — просмотр без изменений."
+echo "Право OSBBBANK — загрузка банковских выписок и зачисление платежей."

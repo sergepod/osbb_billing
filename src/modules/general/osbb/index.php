@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbCommunity();
+        $osbb = new OsbbBank();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -231,6 +231,54 @@ if (cfr('OSBB')) {
                 show_window('', $noticeBody);
             }
             show_window(__('Residents'), $osbb->renderCommunity($agentId, $tab, $canManage));
+        } elseif ($action == 'bank') {
+            // банковские выписки и разнесение платежей
+            $canPost = cfr($osbb::RIGHT_BANK);
+            $statementId = ubRouting::get('statement', 'int');
+            $errors = array();
+            $notices = array();
+            if ($canPost) {
+                if (ubRouting::checkPost('osbbbankupload')) {
+                    $uploadResult = $osbb->uploadBankStatement(ubRouting::post('agentid', 'int'), isset($_FILES['osbbbankfile']) ? $_FILES['osbbbankfile'] : array());
+                    if (!empty($uploadResult['error'])) {
+                        $errors[] = $uploadResult['error'];
+                    } elseif (!empty($uploadResult['statement'])) {
+                        ubRouting::nav($osbb::URL_ME . '&action=bank&statement=' . $uploadResult['statement']);
+                    } else {
+                        $notices[] = __('All operations of this statement were loaded earlier') . ': ' . $uploadResult['known'];
+                    }
+                } elseif (ubRouting::checkPost('osbbbankprocess')) {
+                    $bankActions = (isset($_POST['action']) and is_array($_POST['action'])) ? $_POST['action'] : array();
+                    $bankAccounts = (isset($_POST['account']) and is_array($_POST['account'])) ? $_POST['account'] : array();
+                    $processResult = $osbb->processBankRows(ubRouting::post('osbbbankprocess', 'int'), $bankActions, $bankAccounts);
+                    $errors = array_merge($errors, $processResult['errors']);
+                    $notices[] = __('Payments posted') . ': ' . $processResult['posted'] . ', ' . __('Sum') . ' ' . $osbb::centsToStr($processResult['sum'])
+                            . '; ' . __('skipped') . ': ' . $processResult['skipped'];
+                } elseif (ubRouting::checkGet('deletestatement')) {
+                    $deleteError = $osbb->deleteBankStatement(ubRouting::get('deletestatement', 'int'));
+                    if (empty($deleteError)) {
+                        ubRouting::nav($osbb::URL_ME . '&action=bank');
+                    }
+                    $errors[] = $deleteError;
+                }
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            if (!empty($notices)) {
+                $noticeHelper = new UbillingMessageHelper();
+                $noticeBody = '';
+                foreach ($notices as $eachNotice) {
+                    $noticeBody .= $noticeHelper->getStyledMessage(htmlspecialchars($eachNotice, ENT_QUOTES, 'UTF-8'), 'success');
+                }
+                show_window('', $noticeBody);
+            }
+            if (!empty($statementId)) {
+                show_window(__('Bank statement'), $osbb->renderBankStatement($statementId, $canPost));
+            } else {
+                show_window(__('Bank statements'), $osbb->renderBankList($canPost));
+            }
         } elseif ($action == 'privatfile') {
             // файл задолженности для ПриватБанка
             $agentId = ubRouting::get('agentid', 'int');
