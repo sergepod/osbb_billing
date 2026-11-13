@@ -286,3 +286,16 @@ CREATE TABLE IF NOT EXISTS `osbb_poll_votes` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `poll_login` (`poll_id`, `login`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- версия 1.3: автомобили жильцов и поиск по ним
+CREATE TABLE IF NOT EXISTS `osbb_vehicles` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `login` varchar(50) NOT NULL,
+  `make` varchar(60) NOT NULL DEFAULT '',
+  `plate` varchar(20) NOT NULL,
+  `plate_norm` varchar(20) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `login_plate` (`login`, `plate_norm`),
+  KEY `plate_norm` (`plate_norm`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;

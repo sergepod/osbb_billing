@@ -50,6 +50,23 @@ function osbbcm_t($key) {
             'download' => 'Завантажити',
             'doc_error' => 'Не вдалося отримати документ. Спробуйте пізніше.',
             'contacts' => 'Контакти',
+            'vehicles' => 'Автомобілі',
+            'my_vehicles' => 'Мої автомобілі',
+            'veh_make' => 'Марка і модель',
+            'veh_plate' => 'Номер',
+            'veh_add' => 'Додати автомобіль',
+            'veh_added' => 'Автомобіль додано',
+            'veh_deleted' => 'Автомобіль видалено',
+            'veh_bad_plate' => 'У номері має бути щонайменше 3 літери або цифри',
+            'veh_limit' => 'На одне приміщення можна записати не більше п’яти автомобілів',
+            'veh_exists' => 'Цей автомобіль уже записано',
+            'veh_delete' => 'Видалити',
+            'veh_note' => 'Сусіди зможуть знайти ваше приміщення за номером або маркою автомобіля. Ім’я і телефон їм не показуються.',
+            'veh_search' => 'Пошук сусіда за автомобілем',
+            'veh_search_hint' => 'Номер або марка, щонайменше 3 символи',
+            'veh_find' => 'Знайти',
+            'veh_none' => 'Нічого не знайдено',
+            'veh_short' => 'Введіть щонайменше 3 символи',
         ),
         'ru' => array(
             'announcements' => 'Объявления',
@@ -89,6 +106,23 @@ function osbbcm_t($key) {
             'download' => 'Скачать',
             'doc_error' => 'Не удалось получить документ. Попробуйте позже.',
             'contacts' => 'Контакты',
+            'vehicles' => 'Автомобили',
+            'my_vehicles' => 'Мои автомобили',
+            'veh_make' => 'Марка и модель',
+            'veh_plate' => 'Номер',
+            'veh_add' => 'Добавить автомобиль',
+            'veh_added' => 'Автомобиль добавлен',
+            'veh_deleted' => 'Автомобиль удалён',
+            'veh_bad_plate' => 'В номере должно быть не меньше 3 букв или цифр',
+            'veh_limit' => 'На одно помещение можно записать не больше пяти автомобилей',
+            'veh_exists' => 'Этот автомобиль уже записан',
+            'veh_delete' => 'Удалить',
+            'veh_note' => 'Соседи смогут найти ваше помещение по номеру или марке автомобиля. Имя и телефон им не показываются.',
+            'veh_search' => 'Поиск соседа по автомобилю',
+            'veh_search_hint' => 'Номер или марка, не меньше 3 символов',
+            'veh_find' => 'Найти',
+            'veh_none' => 'Ничего не найдено',
+            'veh_short' => 'Введите не меньше 3 символов',
         ),
     );
     $code = (isset($lang) and $lang == 'russian') ? 'ru' : 'uk';
@@ -101,6 +135,70 @@ function osbbcm_t($key) {
 function osbbcm_clean($raw, $maxLen) {
     $text = trim(str_replace("\r", '', is_string($raw) ? $raw : ''));
     return (mb_substr($text, 0, $maxLen, 'UTF-8'));
+}
+
+/**
+ * Приводит номер автомобиля к виду для поиска: заглавные буквы, без пробелов и дефисов,
+ * похожие кириллические буквы заменены латинскими. Совпадает с OsbbCommunity::normalizePlate().
+ */
+function osbbcm_plateNorm($raw) {
+    $plate = mb_strtoupper(trim(is_string($raw) ? $raw : ''), 'UTF-8');
+    $plate = strtr($plate, array('А' => 'A', 'В' => 'B', 'Е' => 'E', 'І' => 'I', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y'));
+    $plate = preg_replace('/[^\p{L}\p{N}]/u', '', $plate);
+    return (mb_substr($plate, 0, 20, 'UTF-8'));
+}
+
+/**
+ * Показывает автомобили помещения и поиск соседа по автомобилю.
+ * В результатах поиска — только дом и номер помещения, без имён и телефонов.
+ */
+function osbbcm_renderVehicles($login, $agentId) {
+    $body = '';
+    $mine = simple_queryall("SELECT * FROM `osbb_vehicles` WHERE `login`=" . osbbc_q($login) . " ORDER BY `id`");
+    if (!empty($mine)) {
+        $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(''), 'row1');
+        foreach ($mine as $each) {
+            $delete = wf_Form('?module=osbb', 'POST', wf_HiddenInput('osbbdeletevehicle', $each['id']) . wf_Submit(osbbcm_t('veh_delete')), '');
+            $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbc_h($each['plate']) . wf_tag('b', true)) . wf_TableCell(osbbc_h($each['make'])) . wf_TableCell($delete), 'row3');
+        }
+        $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('my_vehicles') . wf_tag('b', true) . wf_tag('p', true) . wf_TableBody($rows, '100%', 0, 'mobile-table');
+    }
+    $inputs = wf_HiddenInput('osbbaddvehicle', 'true');
+    $inputs .= wf_TextInput('make', osbbcm_t('veh_make'), '', true, 25);
+    $inputs .= wf_TextInput('plate', osbbcm_t('veh_plate'), '', true, 12);
+    $inputs .= wf_Submit(osbbcm_t('veh_add'));
+    $body .= wf_Form('?module=osbb', 'POST', $inputs, '') . wf_tag('p') . osbbcm_t('veh_note') . wf_tag('p', true);
+
+    $search = osbbcm_clean(isset($_POST['osbbvehiclesearch']) ? $_POST['osbbvehiclesearch'] : '', 60);
+    $inputs = wf_TextInput('osbbvehiclesearch', osbbcm_t('veh_search_hint'), $search, true, 20);
+    $inputs .= wf_Submit(osbbcm_t('veh_find'));
+    $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('veh_search') . wf_tag('b', true) . wf_tag('p', true) . wf_Form('?module=osbb', 'POST', $inputs, '');
+    if (isset($_POST['osbbvehiclesearch'])) {
+        $norm = osbbcm_plateNorm($search);
+        if (mb_strlen($search, 'UTF-8') < 3) {
+            $body .= wf_tag('p') . osbbcm_t('veh_short') . wf_tag('p', true);
+        } else {
+            $like = "`v`.`make` LIKE " . osbbc_q('%' . addcslashes($search, '%_\\') . '%');
+            if (mb_strlen($norm, 'UTF-8') >= 3) {
+                $like .= " OR `v`.`plate_norm` LIKE " . osbbc_q('%' . $norm . '%');
+            }
+            $found = simple_queryall("SELECT `v`.`plate`,`v`.`make`,`apt`.`apt`,`build`.`buildnum` FROM `osbb_vehicles` `v` "
+                    . "INNER JOIN `osbb_premises` `p` ON `p`.`login`=`v`.`login` "
+                    . "LEFT JOIN `address` ON `address`.`login`=`p`.`login` LEFT JOIN `apt` ON `address`.`aptid`=`apt`.`id` LEFT JOIN `build` ON `apt`.`buildid`=`build`.`id` "
+                    . "WHERE `p`.`agentid`=" . osbbc_q($agentId) . " AND (" . $like . ") ORDER BY `v`.`plate_norm` LIMIT 20");
+            if (empty($found)) {
+                $body .= wf_tag('p') . osbbcm_t('veh_none') . wf_tag('p', true);
+            } else {
+                $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(osbbcm_t('premise')), 'row1');
+                foreach ($found as $each) {
+                    $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbc_h($each['plate']) . wf_tag('b', true)) . wf_TableCell(osbbc_h($each['make']))
+                            . wf_TableCell(osbbc_h(trim($each['buildnum'] . '/' . $each['apt'], '/'))), 'row3');
+                }
+                $body .= wf_TableBody($rows, '100%', 0, 'mobile-table');
+            }
+        }
+    }
+    show_window(osbbcm_t('vehicles'), $body);
 }
 
 /**
@@ -149,6 +247,30 @@ function osbbcm_handle($login, $premise) {
         nr_query("INSERT IGNORE INTO `osbb_poll_votes` (`poll_id`,`login`,`option_idx`,`voted_at`) VALUES ("
                 . osbbc_q($pollId) . "," . osbbc_q($login) . "," . osbbc_q($option) . "," . osbbc_q(date('Y-m-d H:i:s')) . ")");
         return (osbbcm_t('voted'));
+    }
+    if (isset($_POST['osbbaddvehicle'])) {
+        $make = osbbcm_clean(isset($_POST['make']) ? $_POST['make'] : '', 60);
+        $plate = osbbcm_clean(isset($_POST['plate']) ? $_POST['plate'] : '', 20);
+        $norm = osbbcm_plateNorm($plate);
+        if (mb_strlen($norm, 'UTF-8') < 3) {
+            return (osbbcm_t('veh_bad_plate'));
+        }
+        $count = simple_query("SELECT COUNT(*) AS `cnt` FROM `osbb_vehicles` WHERE `login`=" . osbbc_q($login));
+        if (!empty($count) and intval($count['cnt']) >= 5) {
+            return (osbbcm_t('veh_limit'));
+        }
+        $exists = simple_query("SELECT `id` FROM `osbb_vehicles` WHERE `login`=" . osbbc_q($login) . " AND `plate_norm`=" . osbbc_q($norm));
+        if (!empty($exists)) {
+            return (osbbcm_t('veh_exists'));
+        }
+        nr_query("INSERT INTO `osbb_vehicles` (`login`,`make`,`plate`,`plate_norm`,`created_at`) VALUES ("
+                . osbbc_q($login) . "," . osbbc_q($make) . "," . osbbc_q(mb_strtoupper($plate, 'UTF-8')) . "," . osbbc_q($norm) . "," . osbbc_q(date('Y-m-d H:i:s')) . ")");
+        return (osbbcm_t('veh_added'));
+    }
+    if (isset($_POST['osbbdeletevehicle'])) {
+        // удалить можно только автомобиль своего помещения
+        nr_query("DELETE FROM `osbb_vehicles` WHERE `id`=" . osbbc_q(intval($_POST['osbbdeletevehicle'])) . " AND `login`=" . osbbc_q($login));
+        return (osbbcm_t('veh_deleted'));
     }
     if (isset($_POST['osbbrequest'])) {
         $body = osbbcm_clean(isset($_POST['body']) ? $_POST['body'] : '', 2000);
@@ -311,6 +433,9 @@ function osbbcm_render($login, $premise) {
             show_window(osbbcm_t('debtors'), $body);
         }
     }
+
+    // автомобили и поиск соседа по автомобилю
+    osbbcm_renderVehicles($login, $agentId);
 
     // документы
     $documents = simple_queryall("SELECT * FROM `osbb_documents` WHERE `agentid`=" . osbbc_q($agentId) . " ORDER BY `id` DESC LIMIT 100");

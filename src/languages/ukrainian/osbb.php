@@ -352,3 +352,13 @@ $lang['def']['right to manage OSBB announcements, requests, polls and documents'
 $lang['def']['sq. m'] = 'м²';
 $lang['def']['Payment reminder'] = 'Нагадування про оплату';
 $lang['def']['Announcement'] = 'Оголошення';
+$lang['def']['Vehicles'] = 'Автомобілі';
+$lang['def']['Vehicle plate or make'] = 'Номер або марка автомобіля';
+$lang['def']['Vehicle make and model'] = 'Марка і модель';
+$lang['def']['Vehicle plate'] = 'Номер автомобіля';
+$lang['def']['New vehicle'] = 'Новий автомобіль';
+$lang['def']['No vehicles yet'] = 'Автомобілів ще немає';
+$lang['def']['Vehicle plate must have at least 3 letters or digits'] = 'У номері автомобіля має бути щонайменше 3 літери або цифри';
+$lang['def']['Too many vehicles for one premise, maximum'] = 'Забагато автомобілів на одне приміщення, найбільше';
+$lang['def']['This vehicle is already recorded for the premise'] = 'Цей автомобіль уже записано на приміщення';
+$lang['def']['Residents add their vehicles in the cabinet and can find a neighbour premise by plate or make'] = 'Мешканці додають автомобілі в кабінеті й можуть знайти приміщення сусіда за номером або маркою';

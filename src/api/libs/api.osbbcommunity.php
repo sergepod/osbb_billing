@@ -12,6 +12,12 @@ class OsbbCommunity extends OsbbExport {
     const TABLE_DOCUMENTS = 'osbb_documents';
     const TABLE_POLLS = 'osbb_polls';
     const TABLE_VOTES = 'osbb_poll_votes';
+    const TABLE_VEHICLES = 'osbb_vehicles';
+
+    /**
+     * Сколько автомобилей можно записать на одно помещение
+     */
+    const VEHICLES_PER_PREMISE = 5;
 
     /**
      * Право на объявления, заявки, документы, опросы и их настройки
@@ -822,6 +828,7 @@ class OsbbCommunity extends OsbbExport {
             'requests' => __('Requests'),
             'polls' => __('Polls'),
             'documents' => __('Documents'),
+            'vehicles' => __('Vehicles'),
             'settings' => __('Residents settings'),
         ));
     }
@@ -857,6 +864,8 @@ class OsbbCommunity extends OsbbExport {
             $result .= $this->renderPollsTab($agentId, $base, $canManage);
         } elseif ($tab == 'documents') {
             $result .= $this->renderDocumentsTab($agentId, $base, $canManage);
+        } elseif ($tab == 'vehicles') {
+            $result .= $this->renderVehiclesTab($agentId, $base, $canManage);
         } elseif ($tab == 'settings') {
             $result .= $this->renderSettingsTab($agentId, $base, $canManage);
         } else {
@@ -1014,6 +1023,140 @@ class OsbbCommunity extends OsbbExport {
             $rows .= wf_TableRow($cells, 'row5');
         }
         return ($result . wf_TableBody($rows, '100%', '0', ''));
+    }
+
+    // ---------------------------------------------------------------
+    // Автомобили жильцов
+    // ---------------------------------------------------------------
+
+    /**
+     * Приводит номер автомобиля к виду для поиска: заглавные буквы, без пробелов и дефисов,
+     * похожие кириллические буквы заменены латинскими (АВЕІКМНОРСТХУ).
+     *
+     * @param string $raw
+     *
+     * @return string
+     */
+    public static function normalizePlate($raw) {
+        $plate = mb_strtoupper(trim((string) $raw), 'UTF-8');
+        $plate = strtr($plate, array('А' => 'A', 'В' => 'B', 'Е' => 'E', 'І' => 'I', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y'));
+        $plate = preg_replace('/[^\p{L}\p{N}]/u', '', $plate);
+        return (mb_substr($plate, 0, 20, 'UTF-8'));
+    }
+
+    /**
+     * Автомобили помещений ОСББ; с непустой строкой поиска — только подходящие по номеру или марке
+     *
+     * @param int $agentId
+     * @param string $search
+     *
+     * @return array
+     */
+    public function getVehicles($agentId, $search = '') {
+        $where = "`p`.`agentid`=" . $this->q(intval($agentId));
+        $search = self::cleanText($search, 60);
+        if ($search !== '') {
+            $norm = self::normalizePlate($search);
+            $like = "`v`.`make` LIKE " . $this->q('%' . addcslashes($search, '%_\\') . '%');
+            if ($norm !== '') {
+                $like .= " OR `v`.`plate_norm` LIKE " . $this->q('%' . $norm . '%');
+            }
+            $where .= " AND (" . $like . ")";
+        }
+        $result = simple_queryall("SELECT `v`.* FROM `" . self::TABLE_VEHICLES . "` `v` INNER JOIN `" . self::TABLE_PREMISES . "` `p` ON `p`.`login`=`v`.`login` "
+                . "WHERE " . $where . " ORDER BY `v`.`plate_norm` LIMIT 1000");
+        return (empty($result) ? array() : $result);
+    }
+
+    /**
+     * Записывает автомобиль на помещение
+     *
+     * @param string $login
+     * @param string $make марка и модель
+     * @param string $plate номер
+     *
+     * @return string текст ошибки или пустая строка
+     */
+    public function addVehicle($login, $make, $plate) {
+        $premise = $this->getPremise($login);
+        if (empty($premise)) {
+            return (__('Premise not found'));
+        }
+        $make = self::cleanText($make, 60);
+        $plate = self::cleanText($plate, 20);
+        $norm = self::normalizePlate($plate);
+        if (mb_strlen($norm, 'UTF-8') < 3) {
+            return (__('Vehicle plate must have at least 3 letters or digits'));
+        }
+        $count = simple_query("SELECT COUNT(*) AS `cnt` FROM `" . self::TABLE_VEHICLES . "` WHERE `login`=" . $this->q($login));
+        if (!empty($count) and intval($count['cnt']) >= self::VEHICLES_PER_PREMISE) {
+            return (__('Too many vehicles for one premise, maximum') . ' ' . self::VEHICLES_PER_PREMISE);
+        }
+        $exists = simple_query("SELECT `id` FROM `" . self::TABLE_VEHICLES . "` WHERE `login`=" . $this->q($login) . " AND `plate_norm`=" . $this->q($norm));
+        if (!empty($exists)) {
+            return (__('This vehicle is already recorded for the premise'));
+        }
+        nr_query("INSERT INTO `" . self::TABLE_VEHICLES . "` (`login`,`make`,`plate`,`plate_norm`,`created_at`) VALUES ("
+                . $this->q($login) . "," . $this->q($make) . "," . $this->q(mb_strtoupper($plate, 'UTF-8')) . "," . $this->q($norm) . "," . $this->q(curdatetime()) . ")");
+        log_register('OSBB VEHICLE ADD (' . $login . ')');
+        return ('');
+    }
+
+    /**
+     * Удаляет автомобиль
+     *
+     * @param int $id
+     *
+     * @return void
+     */
+    public function deleteVehicle($id) {
+        nr_query("DELETE FROM `" . self::TABLE_VEHICLES . "` WHERE `id`=" . $this->q(intval($id)));
+        log_register('OSBB VEHICLE DELETE [' . intval($id) . ']');
+    }
+
+    protected function renderVehiclesTab($agentId, $base, $canManage) {
+        $search = self::cleanText(ubRouting::checkPost('vehiclesearch') ? ubRouting::post('vehiclesearch') : '', 60);
+        $inputs = wf_TextInput('vehiclesearch', __('Vehicle plate or make'), $search, false, 25);
+        $inputs .= wf_Submit(__('Search'));
+        $result = wf_Form($base, 'POST', $inputs, 'glamour') . wf_CleanDiv();
+        $premises = $this->getPremises($agentId);
+        if ($canManage) {
+            $inputs = wf_HiddenInput('osbbaddvehicle', 'true');
+            $inputs .= wf_TextInput('account', __('Account'), '', true, 14);
+            $inputs .= wf_TextInput('make', __('Vehicle make and model'), '', true, 30);
+            $inputs .= wf_TextInput('plate', __('Vehicle plate'), '', true, 14);
+            $inputs .= wf_Submit(__('Save'));
+            $result .= wf_tag('h3') . __('New vehicle') . wf_tag('h3', true) . wf_Form($base, 'POST', $inputs, 'glamour') . wf_CleanDiv();
+        }
+        $all = $this->getVehicles($agentId, $search);
+        if (empty($all)) {
+            return ($result . $this->messages->getStyledMessage(($search !== '') ? __('Nothing found') : __('No vehicles yet'), 'info'));
+        }
+        $allAddress = zb_AddressGetFulladdresslist();
+        $allNames = zb_UserGetAllRealnames();
+        $allPhones = zb_UserGetAllPhoneData();
+        $cells = wf_TableCell(__('Vehicle plate')) . wf_TableCell(__('Vehicle make and model')) . wf_TableCell(__('Account')) . wf_TableCell(__('Address'))
+                . wf_TableCell(__('Real Name')) . wf_TableCell(__('Mobile'));
+        if ($canManage) {
+            $cells .= wf_TableCell(__('Actions'));
+        }
+        $rows = wf_TableRow($cells, 'row1');
+        foreach ($all as $each) {
+            $login = $each['login'];
+            $account = isset($premises[$login]) ? self::accountLabel($premises[$login]) : $login;
+            $cells = wf_TableCell(wf_tag('b') . $this->h($each['plate']) . wf_tag('b', true)) . wf_TableCell($this->h($each['make']));
+            $cells .= wf_TableCell(wf_Link(self::URL_ME . '&username=' . $login, $this->h($account)));
+            $cells .= wf_TableCell($this->h(isset($allAddress[$login]) ? $allAddress[$login] : ''));
+            $cells .= wf_TableCell($this->h(isset($allNames[$login]) ? $allNames[$login] : ''));
+            $cells .= wf_TableCell($this->h(isset($allPhones[$login]['mobile']) ? $allPhones[$login]['mobile'] : ''));
+            if ($canManage) {
+                $cells .= wf_TableCell($this->deleteLink($base . '&deletevehicle=' . $each['id']));
+            }
+            $rows .= wf_TableRow($cells, 'row5');
+        }
+        $result .= wf_TableBody($rows, '100%', '0', 'sortable');
+        $result .= wf_tag('p') . __('Residents add their vehicles in the cabinet and can find a neighbour premise by plate or make') . wf_tag('p', true);
+        return ($result);
     }
 
     protected function renderSettingsTab($agentId, $base, $canManage) {

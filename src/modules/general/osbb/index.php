@@ -172,6 +172,19 @@ if (cfr('OSBB')) {
                 } elseif (ubRouting::checkGet('deletedocument')) {
                     $osbb->deleteDocument(ubRouting::get('deletedocument', 'int'));
                     $done = true;
+                } elseif (ubRouting::checkPost('osbbaddvehicle')) {
+                    $vehicleLogin = '';
+                    $vehicleAccount = mb_strtoupper(trim((string) ubRouting::post('account')), 'UTF-8');
+                    foreach ($osbb->getPremises($agentId) as $eachLogin => $eachPremise) {
+                        if ($vehicleAccount !== '' and mb_strtoupper((string) $eachPremise['account'], 'UTF-8') === $vehicleAccount) {
+                            $vehicleLogin = $eachLogin;
+                        }
+                    }
+                    $actionError = empty($vehicleLogin) ? __('Premise not found') : $osbb->addVehicle($vehicleLogin, ubRouting::post('make'), ubRouting::post('plate'));
+                    $done = empty($actionError);
+                } elseif (ubRouting::checkGet('deletevehicle')) {
+                    $osbb->deleteVehicle(ubRouting::get('deletevehicle', 'int'));
+                    $done = true;
                 } elseif (ubRouting::checkPost('osbbsavecommunity')) {
                     $actionError = $osbb->saveCommunitySettings($agentId, array(
                         'debtors_public' => ubRouting::post('debtors_public'),
