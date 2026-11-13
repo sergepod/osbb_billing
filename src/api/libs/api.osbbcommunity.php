@@ -1045,6 +1045,24 @@ class OsbbCommunity extends OsbbExport {
     }
 
     /**
+     * Проверяет и чистит телефон для связи с владельцем автомобиля
+     *
+     * @param string $raw
+     *
+     * @return string|false пустая строка — телефон не задан; false — телефон записан неверно
+     */
+    public static function cleanVehiclePhone($raw) {
+        $phone = trim((string) $raw);
+        if ($phone === '') {
+            return ('');
+        }
+        if (!preg_match('/^\+?[0-9 ()\-]{7,20}$/', $phone) or strlen(preg_replace('/\D/', '', $phone)) < 7) {
+            return (false);
+        }
+        return ($phone);
+    }
+
+    /**
      * Автомобили помещений ОСББ; с непустой строкой поиска — только подходящие по номеру или марке
      *
      * @param int $agentId
@@ -1074,10 +1092,11 @@ class OsbbCommunity extends OsbbExport {
      * @param string $login
      * @param string $make марка и модель
      * @param string $plate номер
+     * @param string $phone телефон, который увидят соседи в поиске; пусто — не показывать
      *
      * @return string текст ошибки или пустая строка
      */
-    public function addVehicle($login, $make, $plate) {
+    public function addVehicle($login, $make, $plate, $phone = '') {
         $premise = $this->getPremise($login);
         if (empty($premise)) {
             return (__('Premise not found'));
@@ -1088,6 +1107,10 @@ class OsbbCommunity extends OsbbExport {
         if (mb_strlen($norm, 'UTF-8') < 3) {
             return (__('Vehicle plate must have at least 3 letters or digits'));
         }
+        $phone = self::cleanVehiclePhone($phone);
+        if ($phone === false) {
+            return (__('Vehicle contact phone may contain digits, spaces, brackets, hyphens and a leading plus, at least 7 digits'));
+        }
         $count = simple_query("SELECT COUNT(*) AS `cnt` FROM `" . self::TABLE_VEHICLES . "` WHERE `login`=" . $this->q($login));
         if (!empty($count) and intval($count['cnt']) >= self::VEHICLES_PER_PREMISE) {
             return (__('Too many vehicles for one premise, maximum') . ' ' . self::VEHICLES_PER_PREMISE);
@@ -1096,8 +1119,9 @@ class OsbbCommunity extends OsbbExport {
         if (!empty($exists)) {
             return (__('This vehicle is already recorded for the premise'));
         }
-        nr_query("INSERT INTO `" . self::TABLE_VEHICLES . "` (`login`,`make`,`plate`,`plate_norm`,`created_at`) VALUES ("
-                . $this->q($login) . "," . $this->q($make) . "," . $this->q(mb_strtoupper($plate, 'UTF-8')) . "," . $this->q($norm) . "," . $this->q(curdatetime()) . ")");
+        nr_query("INSERT INTO `" . self::TABLE_VEHICLES . "` (`login`,`make`,`plate`,`plate_norm`,`phone`,`created_at`) VALUES ("
+                . $this->q($login) . "," . $this->q($make) . "," . $this->q(mb_strtoupper($plate, 'UTF-8')) . "," . $this->q($norm) . "," . $this->q($phone) . ","
+                . $this->q(curdatetime()) . ")");
         log_register('OSBB VEHICLE ADD (' . $login . ')');
         return ('');
     }
@@ -1125,6 +1149,7 @@ class OsbbCommunity extends OsbbExport {
             $inputs .= wf_TextInput('account', __('Account'), '', true, 14);
             $inputs .= wf_TextInput('make', __('Vehicle make and model'), '', true, 30);
             $inputs .= wf_TextInput('plate', __('Vehicle plate'), '', true, 14);
+            $inputs .= wf_TextInput('phone', __('Phone shown to neighbours, only with owner consent'), '', true, 16);
             $inputs .= wf_Submit(__('Save'));
             $result .= wf_tag('h3') . __('New vehicle') . wf_tag('h3', true) . wf_Form($base, 'POST', $inputs, 'glamour') . wf_CleanDiv();
         }
@@ -1136,7 +1161,7 @@ class OsbbCommunity extends OsbbExport {
         $allNames = zb_UserGetAllRealnames();
         $allPhones = zb_UserGetAllPhoneData();
         $cells = wf_TableCell(__('Vehicle plate')) . wf_TableCell(__('Vehicle make and model')) . wf_TableCell(__('Account')) . wf_TableCell(__('Address'))
-                . wf_TableCell(__('Real Name')) . wf_TableCell(__('Mobile'));
+                . wf_TableCell(__('Real Name')) . wf_TableCell(__('Mobile')) . wf_TableCell(__('Phone shown to neighbours'));
         if ($canManage) {
             $cells .= wf_TableCell(__('Actions'));
         }
@@ -1149,13 +1174,14 @@ class OsbbCommunity extends OsbbExport {
             $cells .= wf_TableCell($this->h(isset($allAddress[$login]) ? $allAddress[$login] : ''));
             $cells .= wf_TableCell($this->h(isset($allNames[$login]) ? $allNames[$login] : ''));
             $cells .= wf_TableCell($this->h(isset($allPhones[$login]['mobile']) ? $allPhones[$login]['mobile'] : ''));
+            $cells .= wf_TableCell(($each['phone'] !== '') ? $this->h($each['phone']) : '—');
             if ($canManage) {
                 $cells .= wf_TableCell($this->deleteLink($base . '&deletevehicle=' . $each['id']));
             }
             $rows .= wf_TableRow($cells, 'row5');
         }
         $result .= wf_TableBody($rows, '100%', '0', 'sortable');
-        $result .= wf_tag('p') . __('Residents add their vehicles in the cabinet and can find a neighbour premise by plate or make') . wf_tag('p', true);
+        $result .= wf_tag('p') . __('Residents add their vehicles in the cabinet and can find a neighbour premise by plate or make. The phone is shown to neighbours only if the owner allowed it') . wf_tag('p', true);
         return ($result);
     }
 

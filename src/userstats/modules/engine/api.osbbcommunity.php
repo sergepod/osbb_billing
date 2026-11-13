@@ -61,7 +61,16 @@ function osbbcm_t($key) {
             'veh_limit' => 'На одне приміщення можна записати не більше п’яти автомобілів',
             'veh_exists' => 'Цей автомобіль уже записано',
             'veh_delete' => 'Видалити',
-            'veh_note' => 'Сусіди зможуть знайти ваше приміщення за номером або маркою автомобіля. Ім’я і телефон їм не показуються.',
+            'veh_note' => 'Сусіди зможуть знайти ваше приміщення за номером або маркою автомобіля. Ім’я їм не показується, телефон — лише якщо ви це дозволили.',
+            'veh_phone' => 'Телефон водія',
+            'veh_phone_show' => 'Показувати цей телефон сусідам у пошуку, щоб вам могли подзвонити, якщо автомобіль заважає',
+            'veh_phone_col' => 'Телефон для сусідів',
+            'veh_phone_hidden' => 'не показується',
+            'veh_phone_bad' => 'Телефон може містити цифри, пробіли, дужки, дефіси і плюс на початку, щонайменше 7 цифр',
+            'veh_phone_saved' => 'Телефон для сусідів збережено',
+            'veh_phone_save' => 'Зберегти',
+            'veh_phone_hint' => 'Щоб сховати телефон, очистіть поле і збережіть.',
+            'veh_call' => 'Телефон',
             'veh_search' => 'Пошук сусіда за автомобілем',
             'veh_search_hint' => 'Номер або марка, щонайменше 3 символи',
             'veh_find' => 'Знайти',
@@ -117,7 +126,16 @@ function osbbcm_t($key) {
             'veh_limit' => 'На одно помещение можно записать не больше пяти автомобилей',
             'veh_exists' => 'Этот автомобиль уже записан',
             'veh_delete' => 'Удалить',
-            'veh_note' => 'Соседи смогут найти ваше помещение по номеру или марке автомобиля. Имя и телефон им не показываются.',
+            'veh_note' => 'Соседи смогут найти ваше помещение по номеру или марке автомобиля. Имя им не показывается, телефон — только если вы это разрешили.',
+            'veh_phone' => 'Телефон водителя',
+            'veh_phone_show' => 'Показывать этот телефон соседям в поиске, чтобы вам могли позвонить, если автомобиль мешает',
+            'veh_phone_col' => 'Телефон для соседей',
+            'veh_phone_hidden' => 'не показывается',
+            'veh_phone_bad' => 'Телефон может содержать цифры, пробелы, скобки, дефисы и плюс в начале, не меньше 7 цифр',
+            'veh_phone_saved' => 'Телефон для соседей сохранён',
+            'veh_phone_save' => 'Сохранить',
+            'veh_phone_hint' => 'Чтобы скрыть телефон, очистите поле и сохраните.',
+            'veh_call' => 'Телефон',
             'veh_search' => 'Поиск соседа по автомобилю',
             'veh_search_hint' => 'Номер или марка, не меньше 3 символов',
             'veh_find' => 'Найти',
@@ -149,23 +167,48 @@ function osbbcm_plateNorm($raw) {
 }
 
 /**
+ * Проверяет телефон для связи с владельцем автомобиля.
+ * Возвращает пустую строку, если телефон не задан, и false, если он записан неверно.
+ */
+function osbbcm_phone($raw) {
+    $phone = trim(is_string($raw) ? $raw : '');
+    if ($phone === '') {
+        return ('');
+    }
+    if (!preg_match('/^\+?[0-9 ()\-]{7,20}$/', $phone) or strlen(preg_replace('/\D/', '', $phone)) < 7) {
+        return (false);
+    }
+    return ($phone);
+}
+
+/**
  * Показывает автомобили помещения и поиск соседа по автомобилю.
- * В результатах поиска — только дом и номер помещения, без имён и телефонов.
+ * В результатах поиска — дом и номер помещения, без имён; телефон — только если владелец разрешил.
  */
 function osbbcm_renderVehicles($login, $agentId) {
     $body = '';
     $mine = simple_queryall("SELECT * FROM `osbb_vehicles` WHERE `login`=" . osbbc_q($login) . " ORDER BY `id`");
     if (!empty($mine)) {
-        $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(''), 'row1');
+        $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(osbbcm_t('veh_phone_col')) . wf_TableCell(''), 'row1');
         foreach ($mine as $each) {
             $delete = wf_Form('?module=osbb', 'POST', wf_HiddenInput('osbbdeletevehicle', $each['id']) . wf_Submit(osbbcm_t('veh_delete')), '');
-            $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbc_h($each['plate']) . wf_tag('b', true)) . wf_TableCell(osbbc_h($each['make'])) . wf_TableCell($delete), 'row3');
+            $phoneForm = wf_Form('?module=osbb', 'POST', wf_HiddenInput('osbbvehiclephone', $each['id'])
+                    . wf_TextInput('phone', '', $each['phone'], false, 14) . wf_Submit(osbbcm_t('veh_phone_save')), '');
+            if ($each['phone'] === '') {
+                $phoneForm = osbbcm_t('veh_phone_hidden') . wf_tag('br') . $phoneForm;
+            }
+            $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbc_h($each['plate']) . wf_tag('b', true)) . wf_TableCell(osbbc_h($each['make']))
+                    . wf_TableCell($phoneForm) . wf_TableCell($delete), 'row3');
         }
-        $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('my_vehicles') . wf_tag('b', true) . wf_tag('p', true) . wf_TableBody($rows, '100%', 0, 'mobile-table');
+        $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('my_vehicles') . wf_tag('b', true) . wf_tag('p', true) . wf_TableBody($rows, '100%', 0, 'mobile-table')
+                . wf_tag('p') . osbbcm_t('veh_phone_hint') . wf_tag('p', true);
     }
     $inputs = wf_HiddenInput('osbbaddvehicle', 'true');
     $inputs .= wf_TextInput('make', osbbcm_t('veh_make'), '', true, 25);
     $inputs .= wf_TextInput('plate', osbbcm_t('veh_plate'), '', true, 12);
+    $ownPhone = simple_query("SELECT `mobile` FROM `phones` WHERE `login`=" . osbbc_q($login) . " AND `mobile`<>'' LIMIT 1");
+    $inputs .= wf_TextInput('phone', osbbcm_t('veh_phone'), (!empty($ownPhone) and osbbcm_phone($ownPhone['mobile'])) ? $ownPhone['mobile'] : '', true, 16);
+    $inputs .= wf_CheckInput('showphone', osbbcm_t('veh_phone_show'), true, false);
     $inputs .= wf_Submit(osbbcm_t('veh_add'));
     $body .= wf_Form('?module=osbb', 'POST', $inputs, '') . wf_tag('p') . osbbcm_t('veh_note') . wf_tag('p', true);
 
@@ -182,17 +225,23 @@ function osbbcm_renderVehicles($login, $agentId) {
             if (mb_strlen($norm, 'UTF-8') >= 3) {
                 $like .= " OR `v`.`plate_norm` LIKE " . osbbc_q('%' . $norm . '%');
             }
-            $found = simple_queryall("SELECT `v`.`plate`,`v`.`make`,`apt`.`apt`,`build`.`buildnum` FROM `osbb_vehicles` `v` "
+            $found = simple_queryall("SELECT `v`.`plate`,`v`.`make`,`v`.`phone`,`apt`.`apt`,`build`.`buildnum` FROM `osbb_vehicles` `v` "
                     . "INNER JOIN `osbb_premises` `p` ON `p`.`login`=`v`.`login` "
                     . "LEFT JOIN `address` ON `address`.`login`=`p`.`login` LEFT JOIN `apt` ON `address`.`aptid`=`apt`.`id` LEFT JOIN `build` ON `apt`.`buildid`=`build`.`id` "
                     . "WHERE `p`.`agentid`=" . osbbc_q($agentId) . " AND (" . $like . ") ORDER BY `v`.`plate_norm` LIMIT 20");
             if (empty($found)) {
                 $body .= wf_tag('p') . osbbcm_t('veh_none') . wf_tag('p', true);
             } else {
-                $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(osbbcm_t('premise')), 'row1');
+                $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(osbbcm_t('premise'))
+                        . wf_TableCell(osbbcm_t('veh_call')), 'row1');
                 foreach ($found as $each) {
+                    // телефон есть в записи, только если владелец разрешил показывать его соседям
+                    $call = '—';
+                    if ($each['phone'] !== '') {
+                        $call = wf_Link('tel:' . preg_replace('/[^0-9+]/', '', $each['phone']), osbbc_h($each['phone']));
+                    }
                     $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbc_h($each['plate']) . wf_tag('b', true)) . wf_TableCell(osbbc_h($each['make']))
-                            . wf_TableCell(osbbc_h(trim($each['buildnum'] . '/' . $each['apt'], '/'))), 'row3');
+                            . wf_TableCell(osbbc_h(trim($each['buildnum'] . '/' . $each['apt'], '/'))) . wf_TableCell($call), 'row3');
                 }
                 $body .= wf_TableBody($rows, '100%', 0, 'mobile-table');
             }
@@ -255,6 +304,14 @@ function osbbcm_handle($login, $premise) {
         if (mb_strlen($norm, 'UTF-8') < 3) {
             return (osbbcm_t('veh_bad_plate'));
         }
+        // телефон записывается, только если жилец отметил согласие показывать его соседям
+        $phone = '';
+        if (!empty($_POST['showphone'])) {
+            $phone = osbbcm_phone(isset($_POST['phone']) ? $_POST['phone'] : '');
+            if ($phone === false) {
+                return (osbbcm_t('veh_phone_bad'));
+            }
+        }
         $count = simple_query("SELECT COUNT(*) AS `cnt` FROM `osbb_vehicles` WHERE `login`=" . osbbc_q($login));
         if (!empty($count) and intval($count['cnt']) >= 5) {
             return (osbbcm_t('veh_limit'));
@@ -263,9 +320,19 @@ function osbbcm_handle($login, $premise) {
         if (!empty($exists)) {
             return (osbbcm_t('veh_exists'));
         }
-        nr_query("INSERT INTO `osbb_vehicles` (`login`,`make`,`plate`,`plate_norm`,`created_at`) VALUES ("
-                . osbbc_q($login) . "," . osbbc_q($make) . "," . osbbc_q(mb_strtoupper($plate, 'UTF-8')) . "," . osbbc_q($norm) . "," . osbbc_q(date('Y-m-d H:i:s')) . ")");
+        nr_query("INSERT INTO `osbb_vehicles` (`login`,`make`,`plate`,`plate_norm`,`phone`,`created_at`) VALUES ("
+                . osbbc_q($login) . "," . osbbc_q($make) . "," . osbbc_q(mb_strtoupper($plate, 'UTF-8')) . "," . osbbc_q($norm) . "," . osbbc_q($phone) . ","
+                . osbbc_q(date('Y-m-d H:i:s')) . ")");
         return (osbbcm_t('veh_added'));
+    }
+    if (isset($_POST['osbbvehiclephone'])) {
+        // изменить можно только телефон автомобиля своего помещения; пустое поле скрывает телефон
+        $phone = osbbcm_phone(isset($_POST['phone']) ? $_POST['phone'] : '');
+        if ($phone === false) {
+            return (osbbcm_t('veh_phone_bad'));
+        }
+        nr_query("UPDATE `osbb_vehicles` SET `phone`=" . osbbc_q($phone) . " WHERE `id`=" . osbbc_q(intval($_POST['osbbvehiclephone'])) . " AND `login`=" . osbbc_q($login));
+        return (osbbcm_t('veh_phone_saved'));
     }
     if (isset($_POST['osbbdeletevehicle'])) {
         // удалить можно только автомобиль своего помещения

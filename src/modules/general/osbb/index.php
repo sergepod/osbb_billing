@@ -180,7 +180,7 @@ if (cfr('OSBB')) {
                             $vehicleLogin = $eachLogin;
                         }
                     }
-                    $actionError = empty($vehicleLogin) ? __('Premise not found') : $osbb->addVehicle($vehicleLogin, ubRouting::post('make'), ubRouting::post('plate'));
+                    $actionError = empty($vehicleLogin) ? __('Premise not found') : $osbb->addVehicle($vehicleLogin, ubRouting::post('make'), ubRouting::post('plate'), ubRouting::post('phone'));
                     $done = empty($actionError);
                 } elseif (ubRouting::checkGet('deletevehicle')) {
                     $osbb->deleteVehicle(ubRouting::get('deletevehicle', 'int'));

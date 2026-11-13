@@ -299,3 +299,10 @@ CREATE TABLE IF NOT EXISTS `osbb_vehicles` (
   UNIQUE KEY `login_plate` (`login`, `plate_norm`),
   KEY `plate_norm` (`plate_norm`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- версия 1.4: телефон для связи с владельцем автомобиля (показывается соседям только с его согласия)
+SET @osbb_col = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'osbb_vehicles' AND column_name = 'phone');
+SET @osbb_sql = IF(@osbb_col = 0, 'ALTER TABLE `osbb_vehicles` ADD COLUMN `phone` varchar(20) NOT NULL DEFAULT \'\' AFTER `plate_norm`', 'SELECT 1');
+PREPARE osbb_stmt FROM @osbb_sql;
+EXECUTE osbb_stmt;
+DEALLOCATE PREPARE osbb_stmt;

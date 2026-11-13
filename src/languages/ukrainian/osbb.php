@@ -362,3 +362,7 @@ $lang['def']['Vehicle plate must have at least 3 letters or digits'] = 'У но�
 $lang['def']['Too many vehicles for one premise, maximum'] = 'Забагато автомобілів на одне приміщення, найбільше';
 $lang['def']['This vehicle is already recorded for the premise'] = 'Цей автомобіль уже записано на приміщення';
 $lang['def']['Residents add their vehicles in the cabinet and can find a neighbour premise by plate or make'] = 'Мешканці додають автомобілі в кабінеті й можуть знайти приміщення сусіда за номером або маркою';
+$lang['def']['Phone shown to neighbours, only with owner consent'] = 'Телефон для сусідів, лише за згодою власника';
+$lang['def']['Phone shown to neighbours'] = 'Телефон для сусідів';
+$lang['def']['Vehicle contact phone may contain digits, spaces, brackets, hyphens and a leading plus, at least 7 digits'] = 'Телефон може містити цифри, пробіли, дужки, дефіси і плюс на початку, щонайменше 7 цифр';
+$lang['def']['Residents add their vehicles in the cabinet and can find a neighbour premise by plate or make. The phone is shown to neighbours only if the owner allowed it'] = 'Мешканці додають автомобілі в кабінеті й можуть знайти приміщення сусіда за номером або маркою. Телефон сусіди бачать, лише якщо власник це дозволив';
