@@ -64,6 +64,20 @@ class OsbbBank extends OsbbCommunity {
     }
 
     /**
+     * Приводит лицевой счёт к виду для сравнения: заглавные буквы, похожие кириллические буквы заменены
+     * латинскими. Банк в назначении платежа заменяет «і» на латинскую «i», а плательщики набирают
+     * буквы в любой раскладке, поэтому «34А001» кириллицей и латиницей считаются одним счётом.
+     *
+     * @param string $raw
+     *
+     * @return string
+     */
+    public static function accountKey($raw) {
+        $key = mb_strtoupper(trim((string) $raw), 'UTF-8');
+        return (strtr($key, array('А' => 'A', 'В' => 'B', 'Е' => 'E', 'І' => 'I', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y')));
+    }
+
+    /**
      * Читает файл выписки
      *
      * @param string $path
@@ -250,9 +264,9 @@ class OsbbBank extends OsbbCommunity {
     protected function matchBankRow($row, $premises, $index) {
         $purpose = $row['purpose'];
         // 1. явный лицевой счёт
-        if (preg_match_all('/(?:о\s*[\/.]\s*р\.?|ос\.?\s*рах\.?|особов\w*\s+рахун\w*|л\s*\/\s*[ср]\.?)\s*[:№#]?\s*([\p{L}\p{N}]+)/ui', $purpose, $m)) {
+        if (preg_match_all('/(?:о\s*[\/.]\s*р\.?|ос\.?\s*рах\.?|особов\w*\s+рахун\w*|л\s*\/\s*[ср]\.?)[\s:№#]*([\p{L}\p{N}]+)/ui', $purpose, $m)) {
             foreach ($m[1] as $candidate) {
-                $candidate = mb_strtoupper($candidate, 'UTF-8');
+                $candidate = self::accountKey($candidate);
                 if (isset($index['account'][$candidate])) {
                     return (array('login' => $index['account'][$candidate], 'matched' => 'account'));
                 }
@@ -262,7 +276,7 @@ class OsbbBank extends OsbbCommunity {
         $hits = array();
         if (preg_match_all('/[\p{L}\p{N}]+/u', $purpose, $m)) {
             foreach ($m[0] as $token) {
-                $token = mb_strtoupper($token, 'UTF-8');
+                $token = self::accountKey($token);
                 if (preg_match('/\d/', $token) and mb_strlen($token, 'UTF-8') >= $this->accountMinLength and isset($index['account'][$token])) {
                     $hits[$index['account'][$token]] = true;
                 }
@@ -324,12 +338,15 @@ class OsbbBank extends OsbbCommunity {
         $index = array('account' => array(), 'apt' => array(), 'payers' => array());
         foreach ($premises as $login => $each) {
             if (trim((string) $each['account']) !== '') {
-                $index['account'][mb_strtoupper($each['account'], 'UTF-8')] = $login;
+                $key = self::accountKey($each['account']);
+                // два счёта, различающиеся только раскладкой похожих букв, по выписке не различить
+                $index['account'][$key] = isset($index['account'][$key]) ? '' : $login;
             }
             if (trim((string) $each['apt']) !== '') {
                 $index['apt'][mb_strtoupper(preg_replace('/\s+/', '', $each['apt']), 'UTF-8')][] = $login;
             }
         }
+        $index['account'] = array_filter($index['account'], 'strlen');
         $payers = simple_queryall("SELECT * FROM `" . self::TABLE_BANK_PAYERS . "` WHERE `agentid`=" . $this->q(intval($agentId)) . " AND `login`<>''");
         if (!empty($payers)) {
             foreach ($payers as $each) {
@@ -526,8 +543,8 @@ class OsbbBank extends OsbbCommunity {
             $matched = $row['matched'];
             // оператор указал или изменил лицевой счёт
             if (isset($accounts[$rowId])) {
-                $typed = mb_strtoupper(trim((string) $accounts[$rowId]), 'UTF-8');
-                $current = ($login !== '' and isset($premises[$login])) ? mb_strtoupper((string) $premises[$login]['account'], 'UTF-8') : '';
+                $typed = self::accountKey($accounts[$rowId]);
+                $current = ($login !== '' and isset($premises[$login])) ? self::accountKey($premises[$login]['account']) : '';
                 if ($typed !== $current) {
                     if ($typed === '') {
                         $login = '';
