@@ -1036,7 +1036,20 @@ class OsbbCharge extends Osbb {
                 $paidCents += ($cents === false) ? 0 : $cents;
                 $cells = wf_TableCell($this->h($each['date']));
                 $cells .= wf_TableCell($this->h($each['summ']));
-                $cells .= wf_TableCell($this->h($each['note']));
+                $minutesLeft = $this->paymentNoteMinutesLeft($each);
+                if ($minutesLeft > 0) {
+                    // комментарий можно исправить в течение часа после зачисления
+                    $parts = self::splitPaymentNote($each['note']);
+                    $inputs = wf_HiddenInput('osbbpaymentnote', $each['id']);
+                    $inputs .= wf_TextInput('comment', '', $parts['comment'], false, 40);
+                    $inputs .= wf_Submit(__('Save'));
+                    $noteCell = (($parts['prefix'] !== '') ? $this->h($parts['prefix']) . wf_tag('br') : '')
+                            . wf_Form(self::URL_ME . '&username=' . $login, 'POST', $inputs, '')
+                            . __('Comment can be edited for another') . ' ' . $minutesLeft . ' ' . __('min');
+                    $cells .= wf_TableCell($noteCell);
+                } else {
+                    $cells .= wf_TableCell($this->h($each['note']));
+                }
                 $cells .= wf_TableCell($this->h($each['admin']));
                 $rows .= wf_TableRow($cells, 'row5');
             }
@@ -1044,5 +1057,95 @@ class OsbbCharge extends Osbb {
             $result .= wf_tag('b') . __('Total paid') . ': ' . self::centsToStr($paidCents) . wf_tag('b', true);
         }
         return ($result);
+    }
+
+    /**
+     * Сколько секунд после зачисления платежа можно исправлять его комментарий
+     */
+    const PAYMENT_NOTE_EDIT_SECONDS = 3600;
+
+    /**
+     * Наибольшая длина комментария платежа
+     */
+    const PAYMENT_COMMENT_MAX = 120;
+
+    /**
+     * Делит примечание платежа на служебную часть и комментарий оператора.
+     * Служебная часть есть у платежей, зачисленных по банковской выписке: «OSBB BANK:<операция> <№ документа>».
+     * Примечания платёжных систем и самого Ubilling («OP:…», «BALANCESET:…», «MOCK:…») не редактируются.
+     *
+     * @param string $note
+     *
+     * @return array array('prefix' => string, 'comment' => string, 'editable' => bool, 'bankrow' => int)
+     */
+    public static function splitPaymentNote($note) {
+        $note = (string) $note;
+        if (preg_match('/^(OSBB BANK:(\d+) \S*)(?: (.*))?$/su', $note, $m)) {
+            return (array('prefix' => $m[1], 'comment' => isset($m[3]) ? $m[3] : '', 'editable' => true, 'bankrow' => intval($m[2])));
+        }
+        if (preg_match('/^[A-Z][A-Z0-9_ ]{1,20}[:#]/', $note)) {
+            return (array('prefix' => $note, 'comment' => '', 'editable' => false, 'bankrow' => 0));
+        }
+        return (array('prefix' => '', 'comment' => $note, 'editable' => true, 'bankrow' => 0));
+    }
+
+    /**
+     * Сколько минут ещё можно исправлять комментарий платежа. 0 — нельзя.
+     * Срок считается от момента зачисления: у платежей по выписке дата платежа — это дата банковской
+     * операции, поэтому для них берётся время зачисления операции.
+     *
+     * @param array $payment строка таблицы payments
+     *
+     * @return int
+     */
+    public function paymentNoteMinutesLeft($payment) {
+        if (!cfr('OSBBBANK') and ! cfr('OSBBEDIT')) {
+            return (0);
+        }
+        $parts = self::splitPaymentNote($payment['note']);
+        if (!$parts['editable']) {
+            return (0);
+        }
+        $created = $payment['date'];
+        if ($parts['bankrow'] > 0) {
+            $row = simple_query("SELECT `posted_at` FROM `osbb_bank_rows` WHERE `id`=" . $this->q($parts['bankrow']));
+            if (empty($row) or empty($row['posted_at'])) {
+                return (0);
+            }
+            $created = $row['posted_at'];
+        }
+        $left = self::PAYMENT_NOTE_EDIT_SECONDS - (time() - strtotime($created));
+        if ($left <= 0 or $left > self::PAYMENT_NOTE_EDIT_SECONDS) {
+            return (0);
+        }
+        return ((int) ceil($left / 60));
+    }
+
+    /**
+     * Исправляет комментарий платежа, пока не истёк срок
+     *
+     * @param int $paymentId
+     * @param string $comment
+     * @param string $login если задан, платёж должен принадлежать этому счёту
+     *
+     * @return string текст ошибки или пустая строка
+     */
+    public function updatePaymentNote($paymentId, $comment, $login = '') {
+        $payment = simple_query("SELECT * FROM `payments` WHERE `id`=" . $this->q(intval($paymentId)));
+        if (empty($payment) or ( $login !== '' and $payment['login'] !== $login)) {
+            return (__('Payment not found'));
+        }
+        if ($this->paymentNoteMinutesLeft($payment) <= 0) {
+            return (__('The comment can be edited only within one hour after posting the payment'));
+        }
+        $parts = self::splitPaymentNote($payment['note']);
+        $comment = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $comment)), 0, self::PAYMENT_COMMENT_MAX, 'UTF-8');
+        $newNote = trim($parts['prefix'] . ' ' . $comment);
+        if ($newNote === (string) $payment['note']) {
+            return ('');
+        }
+        nr_query("UPDATE `payments` SET `note`=" . $this->q($newNote) . " WHERE `id`=" . $this->q(intval($paymentId)));
+        log_register('OSBB PAYMENT NOTE CHANGE (' . $payment['login'] . ') PAYMENT [' . intval($paymentId) . '] FROM `' . $parts['comment'] . '` TO `' . $comment . '`');
+        return ('');
     }
 }

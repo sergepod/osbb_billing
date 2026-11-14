@@ -430,3 +430,9 @@ $lang['def']['Monthly sum of the contract must be a positive number, for example
 $lang['def']['Monthly sum, only for the fixed sum contract category'] = 'Щомісячна сума — лише для категорії «Договір (фіксована сума)»';
 $lang['def']['Monthly sum of the contract is not set'] = 'Не вказано щомісячну суму договору';
 $lang['def']['Monthly sum of the contract'] = 'Щомісячна сума договору';
+$lang['def']['Comment can be edited for another'] = 'Коментар можна виправити ще';
+$lang['def']['min'] = 'хв';
+$lang['def']['Payment not found'] = 'Платіж не знайдено';
+$lang['def']['The comment can be edited only within one hour after posting the payment'] = 'Коментар можна виправити лише протягом години після зарахування платежу';
+$lang['def']['Comment'] = 'Коментар';
+$lang['def']['A comment to the payment can be corrected within one hour after posting'] = 'Коментар до платежу можна виправити протягом години після зарахування';

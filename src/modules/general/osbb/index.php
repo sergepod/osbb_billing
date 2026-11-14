@@ -41,6 +41,15 @@ if (cfr('OSBB')) {
                 }
             }
 
+            if ((cfr('OSBBBANK') or cfr('OSBBEDIT')) and ubRouting::checkPost('osbbpaymentnote')) {
+                $noteError = $osbb->updatePaymentNote(ubRouting::post('osbbpaymentnote', 'int'), ubRouting::post('comment'), $login);
+                if (empty($noteError)) {
+                    ubRouting::nav($osbb::URL_ME . '&username=' . $login);
+                } else {
+                    $errors[] = $noteError;
+                }
+            }
+
             if (cfr('OSBBCHARGE') and ubRouting::checkPost('osbbmanual')) {
                 $manualError = $osbb->addManualCharge($login, ubRouting::post('type'), ubRouting::post('period'), ubRouting::post('amount'), ubRouting::post('note'));
                 if (empty($manualError)) {
@@ -251,7 +260,8 @@ if (cfr('OSBB')) {
                 } elseif (ubRouting::checkPost('osbbbankprocess')) {
                     $bankActions = (isset($_POST['action']) and is_array($_POST['action'])) ? $_POST['action'] : array();
                     $bankAccounts = (isset($_POST['account']) and is_array($_POST['account'])) ? $_POST['account'] : array();
-                    $processResult = $osbb->processBankRows(ubRouting::post('osbbbankprocess', 'int'), $bankActions, $bankAccounts);
+                    $bankComments = (isset($_POST['comment']) and is_array($_POST['comment'])) ? $_POST['comment'] : array();
+                    $processResult = $osbb->processBankRows(ubRouting::post('osbbbankprocess', 'int'), $bankActions, $bankAccounts, $bankComments);
                     $errors = array_merge($errors, $processResult['errors']);
                     $notices[] = __('Payments posted') . ': ' . $processResult['posted'] . ', ' . __('Sum') . ' ' . $osbb::centsToStr($processResult['sum'])
                             . '; ' . __('skipped') . ': ' . $processResult['skipped'];

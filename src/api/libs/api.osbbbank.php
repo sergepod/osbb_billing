@@ -515,10 +515,11 @@ class OsbbBank extends OsbbCommunity {
      * @param int $statementId
      * @param array $actions id операции => post|skip|keep
      * @param array $accounts id операции => лицевой счёт, введённый оператором
+     * @param array $comments id операции => комментарий оператора к платежу
      *
      * @return array array('posted' => int, 'sum' => int, 'skipped' => int, 'errors' => array)
      */
-    public function processBankRows($statementId, $actions, $accounts) {
+    public function processBankRows($statementId, $actions, $accounts, $comments = array()) {
         $result = array('posted' => 0, 'sum' => 0, 'skipped' => 0, 'errors' => array());
         $statement = $this->getBankStatement($statementId);
         if (empty($statement)) {
@@ -532,6 +533,20 @@ class OsbbBank extends OsbbCommunity {
         $cashType = (isset($this->altCfg['OSBB_BANK_CASHTYPE']) and intval($this->altCfg['OSBB_BANK_CASHTYPE']) > 0) ? intval($this->altCfg['OSBB_BANK_CASHTYPE']) : 1;
         foreach ($rows as $rowId => $row) {
             if ($row['status'] == 'posted') {
+                // у зачисленной операции можно только исправить комментарий, пока не истёк срок
+                if (isset($comments[$rowId])) {
+                    $payment = simple_query("SELECT * FROM `payments` WHERE `login`=" . $this->q($row['login'])
+                            . " AND `note` LIKE " . $this->q(self::BANK_NOTE . $rowId . ' %'));
+                    if (!empty($payment)) {
+                        $parts = self::splitPaymentNote($payment['note']);
+                        if (trim((string) $comments[$rowId]) !== $parts['comment'] and $this->paymentNoteMinutesLeft($payment) > 0) {
+                            $noteError = $this->updatePaymentNote($payment['id'], $comments[$rowId]);
+                            if ($noteError !== '') {
+                                $result['errors'][] = $noteError;
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             if (!isset($actions[$rowId]) and ! isset($accounts[$rowId])) {
@@ -587,14 +602,17 @@ class OsbbBank extends OsbbCommunity {
             nr_query("UPDATE `" . self::TABLE_BANK_ROWS . "` SET `status`='posted', `posted_at`=" . $this->q(curdatetime()) . ", `admin`=" . $this->q(whoami())
                     . " WHERE `id`=" . $this->q($rowId) . " AND `status`<>'posted'");
             $check = simple_query("SELECT `status`,`admin`,`posted_at` FROM `" . self::TABLE_BANK_ROWS . "` WHERE `id`=" . $this->q($rowId));
-            $note = self::BANK_NOTE . $rowId . ' ' . $row['doc_no'];
-            $already = simple_query("SELECT `id` FROM `payments` WHERE `login`=" . $this->q($login) . " AND `note`=" . $this->q($note));
+            // служебная часть примечания без пробелов внутри: по ней платёж находится и после правки комментария
+            $notePrefix = self::BANK_NOTE . $rowId . ' ' . ((trim((string) $row['doc_no']) === '') ? '-' : preg_replace('/\s+/', '', (string) $row['doc_no']));
+            $comment = isset($comments[$rowId]) ? mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $comments[$rowId])), 0, self::PAYMENT_COMMENT_MAX, 'UTF-8') : '';
+            $note = trim($notePrefix . ' ' . $comment);
+            $already = simple_query("SELECT `id` FROM `payments` WHERE `login`=" . $this->q($login) . " AND `note` LIKE " . $this->q(self::BANK_NOTE . $rowId . ' %'));
             if (empty($check) or $check['status'] != 'posted' or ! empty($already)) {
                 continue;
             }
             zb_CashAdd($login, self::centsToStr($amountCents), 'add', $cashType, $note);
             // платёж датируется днём банковской операции, а не днём загрузки выписки
-            nr_query("UPDATE `payments` SET `date`=" . $this->q($row['op_date']) . " WHERE `login`=" . $this->q($login) . " AND `note`=" . $this->q($note));
+            nr_query("UPDATE `payments` SET `date`=" . $this->q($row['op_date']) . " WHERE `login`=" . $this->q($login) . " AND `note` LIKE " . $this->q(self::BANK_NOTE . $rowId . ' %'));
             $result['posted'] ++;
             $result['sum'] += $amountCents;
             // запоминаем плательщика, если помещение подобрано не по лицевому счёту
@@ -757,8 +775,9 @@ class OsbbBank extends OsbbCommunity {
         $result .= wf_TableBody($summary, '100%', '0', '');
 
         $cells = wf_TableCell(__('Date')) . wf_TableCell(__('Sum')) . wf_TableCell(__('Payment purpose')) . wf_TableCell(__('Payer'))
-                . wf_TableCell(__('Account')) . wf_TableCell(__('Premise')) . wf_TableCell(__('How recognized')) . wf_TableCell(__('Decision'));
+                . wf_TableCell(__('Account')) . wf_TableCell(__('Premise')) . wf_TableCell(__('How recognized')) . wf_TableCell(__('Comment')) . wf_TableCell(__('Decision'));
         $table = wf_TableRow($cells, 'row1');
+        $editable = 0;
         $actionNames = array('post' => __('Post payment'), 'keep' => __('Leave for later'), 'skip' => __('Skip, not a resident payment'));
         foreach ($rows as $rowId => $each) {
             $login = $each['login'];
@@ -767,7 +786,20 @@ class OsbbBank extends OsbbCommunity {
             $premiseLabel = $known ? $this->h(isset($allAddress[$login]) ? $allAddress[$login] : '') . wf_tag('br') . $this->h((string) $premises[$login]['realname']) : '';
             $how = $matchNames[$each['matched']];
             $rowClass = 'row3';
+            $commentCell = '';
             if ($each['status'] == 'posted') {
+                $payment = simple_query("SELECT * FROM `payments` WHERE `login`=" . $this->q($login) . " AND `note` LIKE " . $this->q(self::BANK_NOTE . $rowId . ' %'));
+                if (!empty($payment)) {
+                    $parts = self::splitPaymentNote($payment['note']);
+                    $minutesLeft = $canPost ? $this->paymentNoteMinutesLeft($payment) : 0;
+                    if ($minutesLeft > 0) {
+                        $commentCell = wf_TextInput('comment[' . $rowId . ']', '', $parts['comment'], false, 24) . wf_tag('br')
+                                . __('Comment can be edited for another') . ' ' . $minutesLeft . ' ' . __('min');
+                        $editable++;
+                    } else {
+                        $commentCell = $this->h($parts['comment']);
+                    }
+                }
                 $decision = __('Posted') . ' ' . $this->h(substr((string) $each['posted_at'], 0, 16)) . ', ' . $this->h($each['admin']);
                 $accountCell = $known ? wf_Link(self::URL_ME . '&username=' . $login, $this->h($account)) : '';
             } elseif (!$canPost) {
@@ -781,6 +813,7 @@ class OsbbBank extends OsbbCommunity {
                     $default = 'post';
                 }
                 $decision = wf_Selector('action[' . $rowId . ']', $actionNames, '', $default, false);
+                $commentCell = wf_TextInput('comment[' . $rowId . ']', '', '', false, 24);
                 $accountCell = wf_TextInput('account[' . $rowId . ']', '', $account, false, 10);
                 if ($each['status'] == 'new' and $each['matched'] != 'account') {
                     $rowClass = 'row2';
@@ -792,14 +825,14 @@ class OsbbBank extends OsbbCommunity {
             }
             $cells = wf_TableCell($this->h(substr($each['op_date'], 0, 16))) . wf_TableCell(wf_tag('b') . self::centsToStr(self::sqlCents($each['amount'])) . wf_tag('b', true));
             $cells .= wf_TableCell($this->h($each['purpose'])) . wf_TableCell($this->h($each['payer_name']));
-            $cells .= wf_TableCell($accountCell) . wf_TableCell($premiseLabel) . wf_TableCell($how) . wf_TableCell($decision);
+            $cells .= wf_TableCell($accountCell) . wf_TableCell($premiseLabel) . wf_TableCell($how) . wf_TableCell($commentCell) . wf_TableCell($decision);
             $table .= wf_TableRow($cells, $rowClass);
         }
         $table = wf_TableBody($table, '100%', '0', '');
-        if ($canPost and ( $counts['new'] > 0 or $counts['skipped'] > 0)) {
+        if ($canPost and ( $counts['new'] > 0 or $counts['skipped'] > 0 or $editable > 0)) {
             $inputs = wf_HiddenInput('osbbbankprocess', intval($statementId)) . $table . wf_tag('br') . wf_Submit(__('Apply decisions'));
             $result .= wf_Form(self::URL_ME . '&action=bank&statement=' . intval($statementId), 'POST', $inputs, '');
-            $result .= wf_tag('p') . __('Payments recognized by account number are posted by default. For the rest, check or type the account number and choose to post. The payment gets the date of the bank operation') . wf_tag('p', true);
+            $result .= wf_tag('p') . __('Payments recognized by account number are posted by default. For the rest, check or type the account number and choose to post. The payment gets the date of the bank operation') . ' ' . __('A comment to the payment can be corrected within one hour after posting') . wf_tag('p', true);
         } else {
             $result .= $table;
         }
