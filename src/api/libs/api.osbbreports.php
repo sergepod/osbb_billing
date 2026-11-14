@@ -123,7 +123,7 @@ class OsbbReports extends OsbbCharge {
                 . "SUM(CASE WHEN `y`.`date`<" . $this->q($start) . " THEN CAST(`y`.`summ` AS DECIMAL(12,2)) ELSE 0 END) AS `before`, "
                 . "SUM(CASE WHEN `y`.`date`>=" . $this->q($start) . " AND `y`.`date`<" . $this->q($next) . " THEN CAST(`y`.`summ` AS DECIMAL(12,2)) ELSE 0 END) AS `inperiod` "
                 . "FROM `payments` `y` INNER JOIN `" . self::TABLE_PREMISES . "` `p` ON `p`.`login`=`y`.`login` "
-                . "WHERE `p`.`agentid`=" . $this->q($agentId) . " GROUP BY `y`.`login`");
+                . "WHERE `p`.`agentid`=" . $this->q($agentId) . " AND `y`.`note` NOT LIKE 'BALANCESET:%' AND `y`.`note` NOT LIKE 'MOCK:%' GROUP BY `y`.`login`");
         if (!empty($payments)) {
             foreach ($payments as $each) {
                 $result[$each['login']]['paidBefore'] = self::sqlCents($each['before']);
@@ -343,7 +343,7 @@ class OsbbReports extends OsbbCharge {
         $data = simple_queryall("SELECT `y`.`date`,`y`.`summ`,`y`.`cashtypeid`,`y`.`note` FROM `payments` `y` "
                 . "INNER JOIN `" . self::TABLE_PREMISES . "` `p` ON `p`.`login`=`y`.`login` "
                 . "WHERE `p`.`agentid`=" . $this->q(intval($agentId)) . " AND `y`.`date`>=" . $this->q($start) . " AND `y`.`date`<" . $this->q($next)
-                . " ORDER BY `y`.`date`");
+                . " AND `y`.`note` NOT LIKE 'BALANCESET:%' AND `y`.`note` NOT LIKE 'MOCK:%' ORDER BY `y`.`date`");
         $grouped = array();
         $total = 0;
         $count = 0;
@@ -652,9 +652,10 @@ class OsbbReports extends OsbbCharge {
 
         $before = simple_query("SELECT SUM(`amount`) AS `s` FROM `" . self::TABLE_CHARGES . "` WHERE `login`=" . $this->q($login)
                 . " AND ((`type`='opening' AND `period`<=" . $this->q($period) . ") OR (`type`<>'opening' AND `period`<" . $this->q($period) . "))");
-        $paidBefore = simple_query("SELECT SUM(CAST(`summ` AS DECIMAL(12,2))) AS `s` FROM `payments` WHERE `login`=" . $this->q($login) . " AND `date`<" . $this->q($start));
+        $paidBefore = simple_query("SELECT SUM(CAST(`summ` AS DECIMAL(12,2))) AS `s` FROM `payments` WHERE `login`=" . $this->q($login) . " AND `date`<" . $this->q($start)
+                . " AND `note` NOT LIKE 'BALANCESET:%' AND `note` NOT LIKE 'MOCK:%'");
         $paidIn = simple_query("SELECT SUM(CAST(`summ` AS DECIMAL(12,2))) AS `s` FROM `payments` WHERE `login`=" . $this->q($login)
-                . " AND `date`>=" . $this->q($start) . " AND `date`<" . $this->q($next));
+                . " AND `date`>=" . $this->q($start) . " AND `date`<" . $this->q($next) . " AND `note` NOT LIKE 'BALANCESET:%' AND `note` NOT LIKE 'MOCK:%'");
         $lines = simple_queryall("SELECT * FROM `" . self::TABLE_CHARGES . "` WHERE `login`=" . $this->q($login) . " AND `period`=" . $this->q($period)
                 . " AND `type`<>'opening' AND `cancelled`=0 ORDER BY `id`");
         if (empty($lines)) {
@@ -791,7 +792,12 @@ class OsbbReports extends OsbbCharge {
         }
         foreach ($data['lines'] as $each) {
             if ($each['type'] == 'regular') {
-                $label = $data['serviceName'] . ': ' . $each['base'] . ' ' . __('sq.m') . ' x ' . self::rateStr($each['rate']);
+                if ((float) $each['base'] > 0) {
+                    $label = $data['serviceName'] . ': ' . $each['base'] . ' ' . __('sq.m') . ' x ' . self::rateStr($each['rate']);
+                } else {
+                    // договор с фиксированной суммой
+                    $label = $data['serviceName'];
+                }
             } else {
                 $label = $types[$each['type']] . (($each['note'] !== '') ? ': ' . $each['note'] : '');
             }

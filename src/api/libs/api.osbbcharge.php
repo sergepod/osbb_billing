@@ -401,7 +401,19 @@ class OsbbCharge extends Osbb {
                 'cents' => 0,
                 'error' => '',
             );
-            if ((float) $each['area'] <= 0) {
+            $isContract = (isset($this->categories[$each['category_id']]) and $this->categories[$each['category_id']]['code'] == self::CODE_CONTRACT);
+            if ($isContract) {
+                // договор: фиксированная сумма в месяц, без площади и тарифа
+                $fixedCents = (int) round(((float) (isset($each['fixed_fee']) ? $each['fixed_fee'] : 0)) * 100);
+                if ($fixedCents <= 0) {
+                    $line['error'] = __('Monthly sum of the contract is not set');
+                } else {
+                    $line['area'] = '0.00';
+                    $line['rate'] = self::centsToStr($fixedCents);
+                    $line['cents'] = $fixedCents;
+                    $totalCents += $fixedCents;
+                }
+            } elseif ((float) $each['area'] <= 0) {
                 $line['error'] = __('Area is not set');
             } else {
                 $rate = $this->findRate($rates, $each['category_id'], $floor, $firstDay);

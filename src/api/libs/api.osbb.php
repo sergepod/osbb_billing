@@ -50,6 +50,11 @@ class Osbb {
     const CODE_STORAGE = 'storage';
 
     /**
+     * Код категории «договор с фиксированной ежемесячной суммой»: площадь не нужна, сумма задаётся у самого счёта
+     */
+    const CODE_CONTRACT = 'contract';
+
+    /**
      * Настройки из alter.ini
      *
      * @var array
@@ -628,9 +633,21 @@ class Osbb {
             $categoryCode = $this->categories[$data['category_id']]['code'];
         }
 
-        $area = self::parseArea(isset($input['area']) ? $input['area'] : '');
-        if ($area === false or $area <= 0) {
-            $errors[] = __('Area must be a positive number, for example 54.3');
+        $data['fixed_fee'] = 0;
+        if ($categoryCode == self::CODE_CONTRACT) {
+            // договор: площади нет, начисляется фиксированная сумма
+            $area = 0;
+            $fixedRaw = str_replace(array(' ', ','), array('', '.'), isset($input['fixed_fee']) ? trim((string) $input['fixed_fee']) : '');
+            if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $fixedRaw) or (float) $fixedRaw <= 0) {
+                $errors[] = __('Monthly sum of the contract must be a positive number, for example 500.00');
+            } else {
+                $data['fixed_fee'] = (float) $fixedRaw;
+            }
+        } else {
+            $area = self::parseArea(isset($input['area']) ? $input['area'] : '');
+            if ($area === false or $area <= 0) {
+                $errors[] = __('Area must be a positive number, for example 54.3');
+            }
         }
         $data['area'] = $area;
 
@@ -638,7 +655,7 @@ class Osbb {
         if ($floor === false) {
             $errors[] = __('Floor must be an integer, basement is 0');
         } elseif (is_null($floor)) {
-            if (strpos($categoryCode, self::CODE_STORAGE) === 0) {
+            if (strpos($categoryCode, self::CODE_STORAGE) === 0 or $categoryCode == self::CODE_CONTRACT) {
                 $floor = 0;
             } else {
                 $errors[] = __('Floor is required, basement is 0');
@@ -684,6 +701,23 @@ class Osbb {
         $data['sms_off'] = (!empty($input['sms_off'])) ? 1 : 0;
 
         return (array('data' => $data, 'errors' => $errors));
+    }
+
+    /**
+     * Записывает фиксированную ежемесячную сумму договора
+     *
+     * @param string $login
+     * @param array $data проверенные данные помещения
+     *
+     * @return void
+     */
+    protected function saveFixedFee($login, $data) {
+        $fixed = isset($data['fixed_fee']) ? (float) $data['fixed_fee'] : 0;
+        $old = simple_query("SELECT `fixed_fee` FROM `" . self::TABLE_PREMISES . "` WHERE `login`=" . $this->q($login));
+        nr_query("UPDATE `" . self::TABLE_PREMISES . "` SET `fixed_fee`=" . $this->q(number_format($fixed, 2, '.', '')) . " WHERE `login`=" . $this->q($login));
+        if (!empty($old) and abs((float) $old['fixed_fee'] - $fixed) > 0.001) {
+            log_register('OSBB PREMISE FIXED FEE (' . $login . ') FROM `' . $old['fixed_fee'] . '` TO `' . number_format($fixed, 2, '.', '') . '`');
+        }
     }
 
     /**
@@ -785,6 +819,7 @@ class Osbb {
                 . $this->q($login) . "," . $this->q($data['account']) . "," . $this->q($data['agentid']) . "," . $this->q($data['category_id']) . ","
                 . $this->q(number_format($data['area'], 2, '.', '')) . "," . $this->q($data['floor']) . "," . $this->q($data['parent_login']) . ","
                 . $this->q($data['date_from']) . "," . $this->q($data['date_to']) . "," . $this->q($data['sms_off']) . "," . $this->q($data['note']) . ")");
+        $this->saveFixedFee($login, $data);
         log_register('OSBB PREMISE REGISTER (' . $login . ') ACCOUNT `' . $data['account'] . '` AGENT [' . $data['agentid'] . '] CATEGORY [' . $data['category_id'] . ']');
         if (function_exists('zb_UserGetAllDataCacheClean')) {
             zb_UserGetAllDataCacheClean();
@@ -830,6 +865,7 @@ class Osbb {
                     . " WHERE `login`=" . $this->q($login));
             log_register('OSBB PREMISE CHANGE (' . $login . ') ACCOUNT `' . $data['account'] . '` AREA `' . $area . '` FLOOR `' . $data['floor'] . '` CATEGORY [' . $data['category_id'] . ']');
         }
+        $this->saveFixedFee($login, $data);
         zb_AgentAssignStrictCreate($login, $data['agentid']);
         // этаж дублируется в штатный адрес Ubilling
         $aptData = zb_AddressGetAptData($login);
@@ -1063,6 +1099,8 @@ class Osbb {
         $inputs .= wf_TextInput('account', $this->accountHint(), $v('account', $accountDefault), true, 14);
         $inputs .= wf_Selector('category_id', $this->categoriesSelector(false, $v('category_id', 0)), __('Category'), $v('category_id'), true);
         $inputs .= wf_TextInput('area', __('Area') . ', ' . __('sq.m'), $v('area'), true, 8);
+        $fixedDefault = ((float) $v('fixed_fee', 0) > 0) ? $v('fixed_fee') : '';
+        $inputs .= wf_TextInput('fixed_fee', __('Monthly sum, only for the fixed sum contract category'), $fixedDefault, true, 10);
         $inputs .= wf_TextInput('floor', __('Floor') . ' (' . __('basement is 0') . ')', $v('floor'), true, 4);
         $inputs .= wf_TextInput('date_from', __('Charge from date') . ' (' . __('YYYY-MM-DD') . ')', $v('date_from', date('Y-m-01')), true, 10);
         $inputs .= wf_TextInput('date_to', __('Charge until date') . ' (' . __('empty means no end date') . ')', $v('date_to'), true, 10);
@@ -1134,7 +1172,11 @@ class Osbb {
         if (!empty($premise)) {
             $rows .= $infoRow(__('OSBB'), $this->h(isset($this->agents[$premise['agentid']]) ? $this->agents[$premise['agentid']]['contrname'] : ''));
             $rows .= $infoRow(__('Category'), $this->h(isset($this->categories[$premise['category_id']]) ? $this->categories[$premise['category_id']]['name'] : ''));
-            $rows .= $infoRow(__('Area') . ', ' . __('sq.m'), $this->h($premise['area']));
+            if (isset($premise['fixed_fee']) and (float) $premise['fixed_fee'] > 0) {
+                $rows .= $infoRow(__('Monthly sum of the contract'), $this->h($premise['fixed_fee']));
+            } else {
+                $rows .= $infoRow(__('Area') . ', ' . __('sq.m'), $this->h($premise['area']));
+            }
             $rows .= $infoRow(__('Floor'), $this->h($premise['floor']));
         }
         $result .= wf_TableBody($rows, '100%', '0', '');

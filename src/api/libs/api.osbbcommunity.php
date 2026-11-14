@@ -186,7 +186,8 @@ class OsbbCommunity extends OsbbExport {
         }
         $paid = array();
         $rows = simple_queryall("SELECT DATE_FORMAT(`y`.`date`,'%Y-%m') AS `period`, SUM(CAST(`y`.`summ` AS DECIMAL(12,2))) AS `total` FROM `payments` `y` "
-                . "INNER JOIN `" . self::TABLE_PREMISES . "` `p` ON `p`.`login`=`y`.`login` WHERE `p`.`agentid`=" . $this->q($agentId) . " GROUP BY `period`");
+                . "INNER JOIN `" . self::TABLE_PREMISES . "` `p` ON `p`.`login`=`y`.`login` WHERE `p`.`agentid`=" . $this->q($agentId)
+                . " AND `y`.`note` NOT LIKE 'BALANCESET:%' AND `y`.`note` NOT LIKE 'MOCK:%' GROUP BY `period`");
         if (!empty($rows)) {
             foreach ($rows as $each) {
                 $paid[$each['period']] = self::sqlCents($each['total']);

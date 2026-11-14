@@ -427,3 +427,7 @@ $lang['def']['All operations of this statement were loaded earlier'] = 'Все �
 $lang['def']['Payments posted'] = 'Зачислено платежей';
 $lang['def']['skipped'] = 'пропущено';
 $lang['def']['right to load OSBB bank statements and post payments'] = 'право загружать банковские выписки ОСББ и зачислять платежи';
+$lang['def']['Monthly sum of the contract must be a positive number, for example 500.00'] = 'Ежемесячная сумма договора должна быть положительным числом, например 500.00';
+$lang['def']['Monthly sum, only for the fixed sum contract category'] = 'Ежемесячная сумма — только для категории «Договор (фиксированная сумма)»';
+$lang['def']['Monthly sum of the contract is not set'] = 'Не указана ежемесячная сумма договора';
+$lang['def']['Monthly sum of the contract'] = 'Ежемесячная сумма договора';

@@ -331,7 +331,8 @@ function osbbc_render($login) {
     }
 
     // оплаты
-    $payments = simple_queryall("SELECT `date`,`summ` FROM `payments` WHERE `login`=" . osbbc_q($login) . " ORDER BY `id` DESC LIMIT 36");
+    $payments = simple_queryall("SELECT `date`,`summ` FROM `payments` WHERE `login`=" . osbbc_q($login)
+            . " AND `note` NOT LIKE 'BALANCESET:%' AND `note` NOT LIKE 'MOCK:%' ORDER BY `id` DESC LIMIT 36");
     if (empty($payments)) {
         show_window(osbbc_t('payments'), osbbc_t('no_payments'));
     } else {

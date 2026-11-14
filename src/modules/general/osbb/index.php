@@ -18,6 +18,7 @@ if (cfr('OSBB')) {
                     'agentid' => ubRouting::post('agentid'),
                     'category_id' => ubRouting::post('category_id'),
                     'area' => ubRouting::post('area'),
+                    'fixed_fee' => ubRouting::post('fixed_fee'),
                     'floor' => ubRouting::post('floor'),
                     'date_from' => ubRouting::post('date_from'),
                     'date_to' => ubRouting::post('date_to'),
@@ -74,7 +75,7 @@ if (cfr('OSBB')) {
                 $formValues = array();
                 $errors = array();
                 if (ubRouting::checkPost('osbbregister')) {
-                    $fields = array('account', 'agentid', 'buildid', 'entrance', 'floor', 'apt', 'category_id', 'area', 'realname',
+                    $fields = array('account', 'agentid', 'buildid', 'entrance', 'floor', 'apt', 'category_id', 'area', 'fixed_fee', 'realname',
                         'mobile', 'email', 'date_from', 'date_to', 'parent_login', 'sms_off', 'note');
                     foreach ($fields as $eachField) {
                         $formValues[$eachField] = ubRouting::post($eachField);
