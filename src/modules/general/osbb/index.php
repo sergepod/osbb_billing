@@ -43,6 +43,9 @@ if (cfr('OSBB')) {
 
             if ((cfr('OSBBBANK') or cfr('OSBBEDIT')) and ubRouting::checkPost('osbbpaymentnote')) {
                 $noteError = $osbb->updatePaymentNote(ubRouting::post('osbbpaymentnote', 'int'), ubRouting::post('comment'), $login);
+                if (empty($noteError) and ubRouting::checkPost('summ')) {
+                    $noteError = $osbb->updatePaymentSum(ubRouting::post('osbbpaymentnote', 'int'), ubRouting::post('summ'), $login);
+                }
                 if (empty($noteError)) {
                     ubRouting::nav($osbb::URL_ME . '&username=' . $login);
                 } else {

@@ -1041,11 +1041,16 @@ class OsbbCharge extends Osbb {
                     // комментарий можно исправить в течение часа после зачисления
                     $parts = self::splitPaymentNote($each['note']);
                     $inputs = wf_HiddenInput('osbbpaymentnote', $each['id']);
+                    if ($parts['bankrow'] == 0) {
+                        // сумму можно исправить только у платежа, внесённого вручную: у платежа по выписке она взята из банка
+                        $inputs .= wf_TextInput('summ', __('Amount'), $each['summ'], false, 8) . ' ';
+                    }
                     $inputs .= wf_TextInput('comment', '', $parts['comment'], false, 40);
                     $inputs .= wf_Submit(__('Save'));
                     $noteCell = (($parts['prefix'] !== '') ? $this->h($parts['prefix']) . wf_tag('br') : '')
                             . wf_Form(self::URL_ME . '&username=' . $login, 'POST', $inputs, '')
-                            . __('Comment can be edited for another') . ' ' . $minutesLeft . ' ' . __('min');
+                            . (($parts['bankrow'] == 0) ? __('Amount and comment can be edited for another') : __('Comment can be edited for another'))
+                            . ' ' . $minutesLeft . ' ' . __('min');
                     $cells .= wf_TableCell($noteCell);
                 } else {
                     $cells .= wf_TableCell($this->h($each['note']));
@@ -1146,6 +1151,53 @@ class OsbbCharge extends Osbb {
         }
         nr_query("UPDATE `payments` SET `note`=" . $this->q($newNote) . " WHERE `id`=" . $this->q(intval($paymentId)));
         log_register('OSBB PAYMENT NOTE CHANGE (' . $payment['login'] . ') PAYMENT [' . intval($paymentId) . '] FROM `' . $parts['comment'] . '` TO `' . $comment . '`');
+        return ('');
+    }
+
+    /**
+     * Исправляет сумму платежа, внесённого вручную, пока не истёк срок.
+     * Баланс счёта меняется на разницу между новой и прежней суммой; новая запись о платеже не создаётся.
+     * Сумму платежа по банковской выписке изменить нельзя: она взята из выписки.
+     *
+     * @param int $paymentId
+     * @param string $sumRaw
+     * @param string $login платёж должен принадлежать этому счёту
+     *
+     * @return string текст ошибки или пустая строка
+     */
+    public function updatePaymentSum($paymentId, $sumRaw, $login) {
+        global $billing;
+        $payment = simple_query("SELECT * FROM `payments` WHERE `id`=" . $this->q(intval($paymentId)));
+        if (empty($payment) or $payment['login'] !== $login) {
+            return (__('Payment not found'));
+        }
+        $parts = self::splitPaymentNote($payment['note']);
+        if ($parts['bankrow'] > 0) {
+            return (__('The amount of a bank statement payment cannot be changed'));
+        }
+        if ($this->paymentNoteMinutesLeft($payment) <= 0) {
+            return (__('The payment can be edited only within one hour after posting'));
+        }
+        $newCents = self::parseMoneyCents($sumRaw);
+        if ($newCents === false or $newCents <= 0) {
+            return (__('Payment amount must be a positive number, for example 350.50'));
+        }
+        $oldCents = self::parseMoneyCents($payment['summ']);
+        if ($oldCents === false or $oldCents <= 0) {
+            return (__('The amount of this payment cannot be changed'));
+        }
+        if ($newCents == $oldCents) {
+            return ('');
+        }
+        // сначала отмечаем новую сумму в записи платежа: повторная отправка формы не изменит баланс дважды
+        nr_query("UPDATE `payments` SET `summ`=" . $this->q(self::centsToStr($newCents)) . " WHERE `id`=" . $this->q(intval($paymentId))
+                . " AND `summ`=" . $this->q($payment['summ']));
+        $check = simple_query("SELECT `summ` FROM `payments` WHERE `id`=" . $this->q(intval($paymentId)));
+        if (empty($check) or self::parseMoneyCents($check['summ']) !== $newCents) {
+            return (__('The amount of this payment cannot be changed'));
+        }
+        $billing->addcash($login, self::centsToStr($newCents - $oldCents));
+        log_register('OSBB PAYMENT SUM CHANGE (' . $login . ') PAYMENT [' . intval($paymentId) . '] FROM `' . self::centsToStr($oldCents) . '` TO `' . self::centsToStr($newCents) . '`');
         return ('');
     }
 }
