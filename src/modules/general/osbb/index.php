@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbBank();
+        $osbb = new OsbbDah();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -244,6 +244,48 @@ if (cfr('OSBB')) {
                 show_window('', $noticeBody);
             }
             show_window(__('Residents'), $osbb->renderCommunity($agentId, $tab, $canManage));
+        } elseif ($action == 'dah') {
+            // обмен реестром помещений с сервисом «Дах»
+            $agentId = ubRouting::get('agentid', 'int');
+            $canImport = cfr('OSBBIMPORT');
+            $errors = array();
+            $dahBody = '';
+            if (ubRouting::get('download') == 'xlsx') {
+                // при успехе работа завершается внутри метода
+                $errors[] = $osbb->sendDahFile($agentId);
+            }
+            if ($canImport and ubRouting::checkPost('osbbdahupload')) {
+                if (isset($_FILES['osbbdahfile']) and is_uploaded_file($_FILES['osbbdahfile']['tmp_name'])) {
+                    $dahFile = $osbb->readFile($_FILES['osbbdahfile']['tmp_name'], $_FILES['osbbdahfile']['name']);
+                    if (!empty($dahFile['error'])) {
+                        $errors[] = $dahFile['error'];
+                    } else {
+                        $dahRows = $osbb->convertDahRows($dahFile['rows'], ubRouting::post('street'), ubRouting::post('build'));
+                        if (!empty($dahRows['error'])) {
+                            $errors[] = $dahRows['error'];
+                        } else {
+                            $dahPlan = $osbb->analyze(ubRouting::post('agentid', 'int'), ubRouting::post('cityid', 'int'), ubRouting::post('date_from'), true, $dahRows['rows']);
+                            if (!empty($dahPlan['error'])) {
+                                $errors[] = $dahPlan['error'];
+                            } else {
+                                $dahToken = ($dahPlan['countNew'] > 0) ? $osbb->savePlan($dahPlan) : '';
+                                $dahBody = $osbb->renderPlan($dahPlan, $dahToken);
+                            }
+                        }
+                    }
+                } else {
+                    $errors[] = __('File is empty or was not uploaded');
+                }
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            if ($dahBody !== '') {
+                show_window(__('Import from Dah'), $dahBody);
+            } else {
+                show_window(__('Dah exchange'), $osbb->renderDahScreen($agentId, $canImport));
+            }
         } elseif ($action == 'bank') {
             // банковские выписки и разнесение платежей
             $canPost = cfr($osbb::RIGHT_BANK);
