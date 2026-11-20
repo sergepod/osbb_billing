@@ -2,7 +2,7 @@
 
 if (cfr('OSBB')) {
     if ($ubillingConfig->getAlterParam('OSBB_ENABLED')) {
-        $osbb = new OsbbDah();
+        $osbb = new OsbbBas();
         $canEdit = cfr('OSBBEDIT');
         $action = ubRouting::get('action');
         $login = ubRouting::get('username', 'login');
@@ -244,6 +244,21 @@ if (cfr('OSBB')) {
                 show_window('', $noticeBody);
             }
             show_window(__('Residents'), $osbb->renderCommunity($agentId, $tab, $canManage));
+        } elseif ($action == 'bas') {
+            // выгрузка для бухгалтерии в BAS Бухгалтерія
+            $agentId = ubRouting::get('agentid', 'int');
+            $period = (string) ubRouting::get('period');
+            $errors = array();
+            $download = (string) ubRouting::get('download');
+            if ($download !== '') {
+                // при успехе работа завершается внутри метода
+                $errors[] = $osbb->sendBas($download, $agentId, $period);
+            }
+            show_window('', $osbb->renderControls());
+            if (!empty($errors)) {
+                show_window(__('Error'), $osbb->renderErrors($errors));
+            }
+            show_window(__('Export to BAS'), $osbb->renderBasScreen($agentId, $period));
         } elseif ($action == 'dah') {
             // обмен реестром помещений с сервисом «Дах»
             $agentId = ubRouting::get('agentid', 'int');
