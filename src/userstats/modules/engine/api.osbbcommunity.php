@@ -39,6 +39,17 @@ function osbbcm_t($key) {
             'st_new' => 'Нове',
             'st_work' => 'В роботі',
             'st_done' => 'Виконано',
+            'st_answered' => 'Є відповідь',
+            'reply_support' => 'Відповідь підтримки',
+            'st_closed' => 'Закрито',
+            'help' => 'Допомога',
+            'to_board' => 'Правлінню ОСББ',
+            'to_support' => 'У технічну підтримку',
+            'ticket_sent' => 'Звернення до технічної підтримки надіслано',
+            'my_requests_board' => 'Мої звернення до правління',
+            'my_tickets' => 'Мої звернення до технічної підтримки',
+            'no_announcements' => 'Оголошень поки немає',
+            'no_polls' => 'Опитувань поки немає',
             'debtors' => 'Боржники будинку',
             'debtors_note' => 'Приміщення, борг яких перевищує нарахування за кількість місяців',
             'premise' => 'Приміщення',
@@ -107,6 +118,17 @@ function osbbcm_t($key) {
             'st_new' => 'Новое',
             'st_work' => 'В работе',
             'st_done' => 'Выполнено',
+            'st_answered' => 'Есть ответ',
+            'reply_support' => 'Ответ поддержки',
+            'st_closed' => 'Закрыто',
+            'help' => 'Помощь',
+            'to_board' => 'Правлению ОСББ',
+            'to_support' => 'В техническую поддержку',
+            'ticket_sent' => 'Обращение в техническую поддержку отправлено',
+            'my_requests_board' => 'Мои обращения в правление',
+            'my_tickets' => 'Мои обращения в техническую поддержку',
+            'no_announcements' => 'Объявлений пока нет',
+            'no_polls' => 'Опросов пока нет',
             'debtors' => 'Должники дома',
             'debtors_note' => 'Помещения, долг которых превышает начисления за число месяцев',
             'premise' => 'Помещение',
@@ -197,8 +219,8 @@ function osbbcm_renderVehicles($login, $agentId) {
     if (!empty($mine)) {
         $rows = wf_TableRow(wf_TableCell(osbbcm_t('veh_plate')) . wf_TableCell(osbbcm_t('veh_make')) . wf_TableCell(osbbcm_t('veh_phone_col')) . wf_TableCell(''), 'row1');
         foreach ($mine as $each) {
-            $delete = wf_Form('?module=osbb', 'POST', wf_HiddenInput('osbbdeletevehicle', $each['id']) . wf_Submit(osbbcm_t('veh_delete')), '');
-            $phoneForm = wf_Form('?module=osbb', 'POST', wf_HiddenInput('osbbvehiclephone', $each['id'])
+            $delete = wf_Form(osbbc_url('auto'), 'POST', wf_HiddenInput('osbbdeletevehicle', $each['id']) . wf_Submit(osbbcm_t('veh_delete')), '');
+            $phoneForm = wf_Form(osbbc_url('auto'), 'POST', wf_HiddenInput('osbbvehiclephone', $each['id'])
                     . wf_TextInput('phone', '', $each['phone'], false, 14) . wf_Submit(osbbcm_t('veh_phone_save')), '');
             if ($each['phone'] === '') {
                 $phoneForm = osbbcm_t('veh_phone_hidden') . wf_tag('br') . $phoneForm;
@@ -216,12 +238,12 @@ function osbbcm_renderVehicles($login, $agentId) {
     $inputs .= wf_TextInput('phone', osbbcm_t('veh_phone'), (!empty($ownPhone) and osbbcm_phone($ownPhone['mobile'])) ? $ownPhone['mobile'] : '', true, 16);
     $inputs .= wf_CheckInput('showphone', osbbcm_t('veh_phone_show'), true, false);
     $inputs .= wf_Submit(osbbcm_t('veh_add'));
-    $body .= wf_Form('?module=osbb', 'POST', $inputs, '') . wf_tag('p') . osbbcm_t('veh_note') . wf_tag('p', true);
+    $body .= wf_Form(osbbc_url('auto'), 'POST', $inputs, '') . wf_tag('p') . osbbcm_t('veh_note') . wf_tag('p', true);
 
     $search = osbbcm_clean(isset($_POST['osbbvehiclesearch']) ? $_POST['osbbvehiclesearch'] : '', 60);
     $inputs = wf_TextInput('osbbvehiclesearch', osbbcm_t('veh_search_hint'), $search, true, 20);
     $inputs .= wf_Submit(osbbcm_t('veh_find'));
-    $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('veh_search') . wf_tag('b', true) . wf_tag('p', true) . wf_Form('?module=osbb', 'POST', $inputs, '');
+    $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('veh_search') . wf_tag('b', true) . wf_tag('p', true) . wf_Form(osbbc_url('auto'), 'POST', $inputs, '');
     if (isset($_POST['osbbvehiclesearch'])) {
         $norm = osbbcm_plateNorm($search);
         if (mb_strlen($search, 'UTF-8') < 3) {
@@ -350,6 +372,19 @@ function osbbcm_handle($login, $premise) {
         if ($body === '') {
             return (osbbcm_t('request_empty'));
         }
+        if (isset($_POST['target']) and $_POST['target'] == 'support' and osbbcm_supportEnabled()) {
+            $open = simple_query("SELECT COUNT(*) AS `cnt` FROM `ticketing` WHERE `from`=" . osbbc_q($login) . " AND `replyid` IS NULL AND `status`='0'");
+            if (!empty($open) and intval($open['cnt']) >= 5) {
+                return (osbbcm_t('request_limit'));
+            }
+            if (function_exists('zbs_TicketCreate')) {
+                zbs_TicketCreate($login, 'NULL', $body);
+            } else {
+                nr_query("INSERT INTO `ticketing` (`date`,`replyid`,`status`,`from`,`to`,`text`) VALUES ("
+                        . osbbc_q(date('Y-m-d H:i:s')) . ",NULL,'0'," . osbbc_q($login) . ",NULL," . osbbc_q($body) . ")");
+            }
+            return (osbbcm_t('ticket_sent'));
+        }
         $open = simple_query("SELECT COUNT(*) AS `cnt` FROM `osbb_requests` WHERE `login`=" . osbbc_q($login) . " AND `status`='new'");
         if (!empty($open) and intval($open['cnt']) >= 5) {
             return (osbbcm_t('request_limit'));
@@ -404,112 +439,159 @@ function osbbcm_debtors($agentId) {
 }
 
 /**
- * Показывает разделы общения с правлением
+ * Можно ли писать в техподдержку (OSBB_HELP_SUPPORT в config/userstats.ini, по умолчанию — да)
  */
-function osbbcm_render($login, $premise) {
+function osbbcm_supportEnabled() {
+    $config = @parse_ini_file('config/userstats.ini');
+    return (!isset($config['OSBB_HELP_SUPPORT']) or ! empty($config['OSBB_HELP_SUPPORT']));
+}
+
+/**
+ * Показывает разделы общения с правлением на странице кабинета
+ *
+ * @param string $login
+ * @param array $premise
+ * @param string $page home|news|polls|help|auto
+ */
+function osbbcm_render($login, $premise, $page = 'home') {
     $agentId = intval($premise['agentid']);
-    $notice = osbbcm_handle($login, $premise);
-    if ($notice !== '') {
-        show_window('', wf_tag('b') . osbbc_h($notice) . wf_tag('b', true));
-    }
-
-    // объявления
-    $announcements = simple_queryall("SELECT * FROM `osbb_announcements` WHERE `agentid`=" . osbbc_q($agentId) . " ORDER BY `id` DESC LIMIT 10");
-    if (!empty($announcements)) {
-        $body = '';
-        foreach ($announcements as $each) {
-            $body .= wf_tag('p') . wf_tag('b') . osbbc_h($each['title']) . wf_tag('b', true) . ' — ' . osbbc_h(substr($each['created_at'], 0, 10))
-                    . wf_tag('br') . nl2br(osbbc_h($each['body'])) . wf_tag('p', true);
-        }
-        show_window(osbbcm_t('announcements'), $body);
-    }
-
-    // опросы: открытые и пять последних завершённых
-    $polls = simple_queryall("(SELECT * FROM `osbb_polls` WHERE `agentid`=" . osbbc_q($agentId) . " AND `status`='open') UNION ALL "
-            . "(SELECT * FROM `osbb_polls` WHERE `agentid`=" . osbbc_q($agentId) . " AND `status`='closed' ORDER BY `id` DESC LIMIT 5) ORDER BY `id` DESC");
-    if (!empty($polls)) {
-        $body = '';
-        foreach ($polls as $poll) {
-            $options = explode("\n", $poll['options']);
-            $mine = simple_query("SELECT `option_idx` FROM `osbb_poll_votes` WHERE `poll_id`=" . osbbc_q($poll['id']) . " AND `login`=" . osbbc_q($login));
-            $body .= wf_tag('p') . wf_tag('b') . osbbc_h($poll['title']) . wf_tag('b', true) . ' — '
-                    . (($poll['status'] == 'open') ? osbbcm_t('poll_open') : osbbcm_t('poll_closed'));
-            if (trim((string) $poll['body']) !== '') {
-                $body .= wf_tag('br') . nl2br(osbbc_h($poll['body']));
-            }
-            $body .= wf_tag('p', true);
-            if ($poll['status'] == 'open' and empty($mine)) {
-                $inputs = wf_HiddenInput('osbbvote', $poll['id']);
-                foreach ($options as $idx => $text) {
-                    $inputs .= wf_RadioInput('option', osbbc_h($text), $idx, true, false);
-                }
-                $inputs .= wf_Submit(osbbcm_t('vote'));
-                $body .= wf_Form('?module=osbb', 'POST', $inputs, '');
-            } else {
-                $votes = array();
-                $rowsRaw = simple_queryall("SELECT `v`.`option_idx`, COUNT(*) AS `votes`, SUM(`p`.`area`) AS `area` FROM `osbb_poll_votes` `v` "
-                        . "INNER JOIN `osbb_premises` `p` ON `p`.`login`=`v`.`login` WHERE `v`.`poll_id`=" . osbbc_q($poll['id']) . " GROUP BY `v`.`option_idx`");
-                if (!empty($rowsRaw)) {
-                    foreach ($rowsRaw as $each) {
-                        $votes[intval($each['option_idx'])] = $each;
-                    }
-                }
-                $rows = wf_TableRow(wf_TableCell(osbbcm_t('answer')) . wf_TableCell(osbbcm_t('votes')) . wf_TableCell(osbbcm_t('area')), 'row1');
-                foreach ($options as $idx => $text) {
-                    $label = osbbc_h($text);
-                    if (!empty($mine) and intval($mine['option_idx']) == $idx) {
-                        $label = wf_tag('b') . $label . wf_tag('b', true) . ' (' . osbbcm_t('your_vote') . ')';
-                    }
-                    $rows .= wf_TableRow(wf_TableCell($label) . wf_TableCell(isset($votes[$idx]) ? intval($votes[$idx]['votes']) : 0)
-                            . wf_TableCell(isset($votes[$idx]) ? number_format((float) $votes[$idx]['area'], 2, '.', '') : '0.00'), 'row3');
-                }
-                $body .= wf_TableBody($rows, '100%', 0, 'mobile-table');
-            }
-        }
-        $body .= wf_tag('p') . osbbcm_t('poll_note') . wf_tag('p', true);
-        show_window(osbbcm_t('polls'), $body);
-    }
-
-    // обращения
-    $inputs = wf_HiddenInput('osbbrequest', 'true');
-    $inputs .= wf_TextArea('body', osbbcm_t('request_text'), '', true, '40x4');
-    $inputs .= wf_Submit(osbbcm_t('request_send'));
-    $body = wf_Form('?module=osbb', 'POST', $inputs, '');
-    $requests = simple_queryall("SELECT * FROM `osbb_requests` WHERE `login`=" . osbbc_q($login) . " ORDER BY `id` DESC LIMIT 20");
-    if (!empty($requests)) {
-        $rows = wf_TableRow(wf_TableCell(osbbcm_t('date')) . wf_TableCell(osbbcm_t('request')) . wf_TableCell(osbbcm_t('status')) . wf_TableCell(osbbcm_t('reply')), 'row1');
-        foreach ($requests as $each) {
-            $rows .= wf_TableRow(wf_TableCell(osbbc_h(substr($each['created_at'], 0, 10))) . wf_TableCell(nl2br(osbbc_h($each['body'])))
-                    . wf_TableCell(osbbcm_t('st_' . $each['status'])) . wf_TableCell(nl2br(osbbc_h((string) $each['reply']))), 'row3');
-        }
-        $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('my_requests') . wf_tag('b', true) . wf_tag('p', true) . wf_TableBody($rows, '100%', 0, 'mobile-table');
-    }
-    show_window(osbbcm_t('requests'), $body);
-
     $settings = simple_query("SELECT * FROM `osbb_community_settings` WHERE `agentid`=" . osbbc_q($agentId));
 
-    // должники
-    if (!empty($settings) and ! empty($settings['debtors_public'])) {
-        $debtors = osbbcm_debtors($agentId);
-        if (empty($debtors['rows'])) {
-            show_window(osbbcm_t('debtors'), osbbcm_t('no_debtors'));
-        } else {
-            $rows = wf_TableRow(wf_TableCell(osbbcm_t('premise')) . wf_TableCell(osbbcm_t('debt')), 'row1');
-            foreach ($debtors['rows'] as $each) {
-                $rows .= wf_TableRow(wf_TableCell(osbbc_h($each['premise'])) . wf_TableCell(osbbc_money($each['debt'])), 'row3');
+    if ($page == 'news') {
+        $announcements = simple_queryall("SELECT * FROM `osbb_announcements` WHERE `agentid`=" . osbbc_q($agentId) . " ORDER BY `id` DESC LIMIT 30");
+        $body = '';
+        if (!empty($announcements)) {
+            foreach ($announcements as $each) {
+                $body .= wf_tag('p') . wf_tag('b') . osbbc_h($each['title']) . wf_tag('b', true) . ' — ' . osbbc_h(substr($each['created_at'], 0, 10))
+                        . wf_tag('br') . nl2br(osbbc_h($each['body'])) . wf_tag('p', true);
             }
-            $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbcm_t('total') . wf_tag('b', true)) . wf_TableCell(wf_tag('b') . osbbc_money($debtors['total']) . wf_tag('b', true)), 'row3');
-            $body = wf_TableBody($rows, '100%', 0, 'mobile-table');
-            if ($debtors['months'] > 0) {
-                $body .= wf_tag('p') . osbbcm_t('debtors_note') . ': ' . $debtors['months'] . wf_tag('p', true);
-            }
-            show_window(osbbcm_t('debtors'), $body);
         }
+        show_window(osbbcm_t('announcements'), ($body !== '') ? $body : osbbcm_t('no_announcements'));
+        // должники
+        if (!empty($settings) and ! empty($settings['debtors_public'])) {
+            $debtors = osbbcm_debtors($agentId);
+            if (empty($debtors['rows'])) {
+                show_window(osbbcm_t('debtors'), osbbcm_t('no_debtors'));
+            } else {
+                $rows = wf_TableRow(wf_TableCell(osbbcm_t('premise')) . wf_TableCell(osbbcm_t('debt')), 'row1');
+                foreach ($debtors['rows'] as $each) {
+                    $rows .= wf_TableRow(wf_TableCell(osbbc_h($each['premise'])) . wf_TableCell(osbbc_money($each['debt'])), 'row3');
+                }
+                $rows .= wf_TableRow(wf_TableCell(wf_tag('b') . osbbcm_t('total') . wf_tag('b', true)) . wf_TableCell(wf_tag('b') . osbbc_money($debtors['total']) . wf_tag('b', true)), 'row3');
+                $body = wf_TableBody($rows, '100%', 0, 'mobile-table');
+                if ($debtors['months'] > 0) {
+                    $body .= wf_tag('p') . osbbcm_t('debtors_note') . ': ' . $debtors['months'] . wf_tag('p', true);
+                }
+                show_window(osbbcm_t('debtors'), $body);
+            }
+        }
+
+        return;
     }
 
-    // автомобили и поиск соседа по автомобилю
-    osbbcm_renderVehicles($login, $agentId);
+    if ($page == 'polls') {
+        // опросы: открытые и пять последних завершённых
+        $polls = simple_queryall("(SELECT * FROM `osbb_polls` WHERE `agentid`=" . osbbc_q($agentId) . " AND `status`='open') UNION ALL "
+                . "(SELECT * FROM `osbb_polls` WHERE `agentid`=" . osbbc_q($agentId) . " AND `status`='closed' ORDER BY `id` DESC LIMIT 5) ORDER BY `id` DESC");
+        if (empty($polls)) {
+            show_window(osbbcm_t('polls'), osbbcm_t('no_polls'));
+        } else {
+            $body = '';
+            foreach ($polls as $poll) {
+                $options = explode("\n", $poll['options']);
+                $mine = simple_query("SELECT `option_idx` FROM `osbb_poll_votes` WHERE `poll_id`=" . osbbc_q($poll['id']) . " AND `login`=" . osbbc_q($login));
+                $body .= wf_tag('p') . wf_tag('b') . osbbc_h($poll['title']) . wf_tag('b', true) . ' — '
+                        . (($poll['status'] == 'open') ? osbbcm_t('poll_open') : osbbcm_t('poll_closed'));
+                if (trim((string) $poll['body']) !== '') {
+                    $body .= wf_tag('br') . nl2br(osbbc_h($poll['body']));
+                }
+                $body .= wf_tag('p', true);
+                if ($poll['status'] == 'open' and empty($mine)) {
+                    $inputs = wf_HiddenInput('osbbvote', $poll['id']);
+                    foreach ($options as $idx => $text) {
+                        $inputs .= wf_RadioInput('option', osbbc_h($text), $idx, true, false);
+                    }
+                    $inputs .= wf_Submit(osbbcm_t('vote'));
+                    $body .= wf_Form(osbbc_url('polls'), 'POST', $inputs, '');
+                } else {
+                    $votes = array();
+                    $rowsRaw = simple_queryall("SELECT `v`.`option_idx`, COUNT(*) AS `votes`, SUM(`p`.`area`) AS `area` FROM `osbb_poll_votes` `v` "
+                            . "INNER JOIN `osbb_premises` `p` ON `p`.`login`=`v`.`login` WHERE `v`.`poll_id`=" . osbbc_q($poll['id']) . " GROUP BY `v`.`option_idx`");
+                    if (!empty($rowsRaw)) {
+                        foreach ($rowsRaw as $each) {
+                            $votes[intval($each['option_idx'])] = $each;
+                        }
+                    }
+                    $rows = wf_TableRow(wf_TableCell(osbbcm_t('answer')) . wf_TableCell(osbbcm_t('votes')) . wf_TableCell(osbbcm_t('area')), 'row1');
+                    foreach ($options as $idx => $text) {
+                        $label = osbbc_h($text);
+                        if (!empty($mine) and intval($mine['option_idx']) == $idx) {
+                            $label = wf_tag('b') . $label . wf_tag('b', true) . ' (' . osbbcm_t('your_vote') . ')';
+                        }
+                        $rows .= wf_TableRow(wf_TableCell($label) . wf_TableCell(isset($votes[$idx]) ? intval($votes[$idx]['votes']) : 0)
+                                . wf_TableCell(isset($votes[$idx]) ? number_format((float) $votes[$idx]['area'], 2, '.', '') : '0.00'), 'row3');
+                    }
+                    $body .= wf_TableBody($rows, '100%', 0, 'mobile-table');
+                }
+            }
+            $body .= wf_tag('p') . osbbcm_t('poll_note') . wf_tag('p', true);
+            show_window(osbbcm_t('polls'), $body);
+        }
 
+        return;
+    }
+
+    if ($page == 'help') {
+        // обращения
+        $inputs = wf_HiddenInput('osbbrequest', 'true');
+        if (osbbcm_supportEnabled()) {
+            $inputs .= wf_RadioInput('target', osbbcm_t('to_board'), 'board', false, true) . ' ';
+            $inputs .= wf_RadioInput('target', osbbcm_t('to_support'), 'support', true, false);
+        }
+        $inputs .= wf_TextArea('body', osbbcm_t('request_text'), '', true, '40x4');
+        $inputs .= wf_Submit(osbbcm_t('request_send'));
+        $body = wf_Form(osbbc_url('help'), 'POST', $inputs, '');
+        $requests = simple_queryall("SELECT * FROM `osbb_requests` WHERE `login`=" . osbbc_q($login) . " ORDER BY `id` DESC LIMIT 20");
+        if (!empty($requests)) {
+            $rows = wf_TableRow(wf_TableCell(osbbcm_t('date')) . wf_TableCell(osbbcm_t('request')) . wf_TableCell(osbbcm_t('status')) . wf_TableCell(osbbcm_t('reply')), 'row1');
+            foreach ($requests as $each) {
+                $rows .= wf_TableRow(wf_TableCell(osbbc_h(substr($each['created_at'], 0, 10))) . wf_TableCell(nl2br(osbbc_h($each['body'])))
+                        . wf_TableCell(osbbcm_t('st_' . $each['status'])) . wf_TableCell(nl2br(osbbc_h((string) $each['reply']))), 'row3');
+            }
+            $body .= wf_tag('p') . wf_tag('b') . osbbcm_t('my_requests_board') . wf_tag('b', true) . wf_tag('p', true) . wf_TableBody($rows, '100%', 0, 'mobile-table');
+        }
+        show_window(osbbcm_t('help'), $body);
+
+
+        // мои обращения в техподдержку с ответами
+        if (osbbcm_supportEnabled()) {
+            $tickets = simple_queryall("SELECT * FROM `ticketing` WHERE `from`=" . osbbc_q($login) . " AND `replyid` IS NULL ORDER BY `id` DESC LIMIT 20");
+            if (!empty($tickets)) {
+                $rows = wf_TableRow(wf_TableCell(osbbcm_t('date')) . wf_TableCell(osbbcm_t('request')) . wf_TableCell(osbbcm_t('status')) . wf_TableCell(osbbcm_t('reply_support')), 'row1');
+                foreach ($tickets as $each) {
+                    $replies = simple_queryall("SELECT `text` FROM `ticketing` WHERE `replyid`=" . osbbc_q($each['id']) . " AND `from`='NULL' ORDER BY `id`");
+                    $replyText = array();
+                    if (!empty($replies)) {
+                        foreach ($replies as $reply) {
+                            $replyText[] = nl2br(osbbc_h($reply['text']));
+                        }
+                    }
+                    $rows .= wf_TableRow(wf_TableCell(osbbc_h(substr($each['date'], 0, 10))) . wf_TableCell(nl2br(osbbc_h($each['text'])))
+                            . wf_TableCell(osbbcm_t($each['status'] ? 'st_closed' : (empty($replyText) ? 'st_new' : 'st_answered')))
+                            . wf_TableCell(implode(wf_tag('hr'), $replyText)), 'row3');
+                }
+                show_window(osbbcm_t('my_tickets'), wf_TableBody($rows, '100%', 0, 'mobile-table'));
+            }
+        }
+        return;
+    }
+
+    if ($page == 'auto') {
+        osbbcm_renderVehicles($login, $agentId);
+        return;
+    }
+
+    // главная: документы и справочник контактов
     // документы
     $documents = simple_queryall("SELECT * FROM `osbb_documents` WHERE `agentid`=" . osbbc_q($agentId) . " ORDER BY `id` DESC LIMIT 100");
     if (!empty($documents)) {

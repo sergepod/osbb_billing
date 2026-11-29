@@ -127,7 +127,7 @@ sh install/cabinet-osbb-mode.sh $UB/userstats
 chown -R www-data:www-data $UB/content $UB/exports
 ```
 
-Первый скрипт копирует файлы модуля, создаёт таблицы `osbb_*`, дописывает опции в `config/alter.ini`, вкладку в `config/plugins.ini` и копирует платёжный модуль ПриватБанка в OpenPayz. Второй переводит кабинет жильца в режим ОСББ. Оба можно запускать повторно — при обновлении так и делается.
+Первый скрипт копирует файлы модуля, создаёт таблицы `osbb_*`, дописывает опции в `config/alter.ini`, вкладку в `config/plugins.ini` и копирует платёжный модуль ПриватБанка в OpenPayz. Второй переводит кабинет жильца в режим ОСББ: меню слева со страницами ОСББ. Пункты меню скрываются опциями `OSBB_MENU_*` в `$UB/userstats/config/userstats.ini` (список — в [INSTALL.md](INSTALL.md), раздел 7). Оба можно запускать повторно — при обновлении так и делается.
 
 ## 7. Настройки
 
@@ -223,6 +223,7 @@ curl -s "$URL/?module=remoteapi&key=СЕРИЙНЫЙ&action=osbbnotify"; echo
 ```sh
 cd /root/osbb_billing
 sh install/install.sh $UB $DB $OP
+sh install/cabinet-osbb-mode.sh $UB/userstats
 ```
 
 Таблицы и данные сохраняются, новые таблицы и колонки добавляются. Перед обновлением — резервная копия (шаг 1).

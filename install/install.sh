@@ -25,6 +25,8 @@ fi
 
 echo "Копирую файлы модуля в $UB_DIR"
 cp -R "$SRC_DIR/." "$UB_DIR/"
+# пункт меню «ОСББ» кабинета прежних версий: кабинет теперь разбит на отдельные страницы
+rm -f "$UB_DIR/userstats/config/modules.d/osbb"
 
 echo "Создаю таблицы в базе $DB_NAME"
 mysql "$DB_NAME" < "$SELF_DIR/osbb.sql"

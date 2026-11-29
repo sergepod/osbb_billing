@@ -91,6 +91,28 @@ function osbbc_t($key) {
             'linked' => 'Мої приміщення',
             'total_debt' => 'Загальний борг за всіма приміщеннями',
             'delivery' => 'Мої контакти та квитанції',
+            'pay_now' => 'Сплатити',
+            'fixed_fee' => 'Щомісячна сума за договором',
+            'requisites' => 'Реквізити для оплати з будь-якого банку',
+            'req_receiver' => 'Отримувач',
+            'req_edrpou' => 'Код ЄДРПОУ',
+            'req_bank' => 'Банк',
+            'req_purpose' => 'Призначення платежу',
+            'req_hint' => 'Обов’язково вкажіть особовий рахунок у призначенні платежу — так оплату зарахують автоматично.',
+            'purpose_text' => 'Внесок на утримання будинку',
+            'purpose_account' => 'о/р',
+            'pay_source' => 'Спосіб',
+            'src_bank' => 'Банківський переказ',
+            'src_online' => 'Онлайн',
+            'src_cash' => 'Каса',
+            'ledger' => 'Рух коштів',
+            'debt_start' => 'Борг на початок',
+            'charged' => 'Нараховано',
+            'paid' => 'Сплачено',
+            'debt_end' => 'Борг на кінець',
+            'ledger_note' => 'Борг зі знаком «−» — переплата. Квартплата за місяць нараховується 1-го числа наступного місяця.',
+            'my_contacts' => 'Мої контакти',
+            'receipts_delivery' => 'Отримання квитанцій',
             'contacts_mobile' => 'Мобільний телефон',
             'contacts_mobile_hint' => 'наприклад 0671234567',
             'contacts_messengers' => 'Цей номер є в месенджерах:',
@@ -137,6 +159,28 @@ function osbbc_t($key) {
             'linked' => 'Мои помещения',
             'total_debt' => 'Общий долг по всем помещениям',
             'delivery' => 'Мои контакты и квитанции',
+            'pay_now' => 'Оплатить',
+            'fixed_fee' => 'Ежемесячная сумма по договору',
+            'requisites' => 'Реквизиты для оплаты из любого банка',
+            'req_receiver' => 'Получатель',
+            'req_edrpou' => 'Код ЕДРПОУ',
+            'req_bank' => 'Банк',
+            'req_purpose' => 'Назначение платежа',
+            'req_hint' => 'Обязательно укажите лицевой счёт в назначении платежа — так оплату зачислят автоматически.',
+            'purpose_text' => 'Внесок на утримання будинку',
+            'purpose_account' => 'о/р',
+            'pay_source' => 'Способ',
+            'src_bank' => 'Банковский перевод',
+            'src_online' => 'Онлайн',
+            'src_cash' => 'Касса',
+            'ledger' => 'Движение средств',
+            'debt_start' => 'Долг на начало',
+            'charged' => 'Начислено',
+            'paid' => 'Оплачено',
+            'debt_end' => 'Долг на конец',
+            'ledger_note' => 'Долг со знаком «−» — переплата. Квартплата за месяц начисляется 1-го числа следующего месяца.',
+            'my_contacts' => 'Мои контакты',
+            'receipts_delivery' => 'Получение квитанций',
             'contacts_mobile' => 'Мобильный телефон',
             'contacts_mobile_hint' => 'например 0671234567',
             'contacts_messengers' => 'Этот номер есть в мессенджерах:',
@@ -249,13 +293,94 @@ function osbbc_sendReceipt($login, $period) {
 }
 
 /**
- * Раздел «ОСББ» кабинета
+ * Страницы кабинета ОСББ: код страницы => модуль кабинета и опция видимости в config/userstats.ini.
+ * Модули названы с цифрой, чтобы меню кабинета (оно сортирует модули по имени) шло в нужном порядке.
+ * Главная — штатный пункт «Головна» кабинета, её скрыть нельзя.
+ */
+function osbbc_pages() {
+    return (array(
+        'home' => array('module' => 'osbb', 'option' => ''),
+        'news' => array('module' => 'osbb1news', 'option' => 'OSBB_MENU_NEWS'),
+        'polls' => array('module' => 'osbb2polls', 'option' => 'OSBB_MENU_POLLS'),
+        'pay' => array('module' => 'osbb3pay', 'option' => 'OSBB_MENU_PAY'),
+        'payments' => array('module' => 'osbb4payments', 'option' => 'OSBB_MENU_PAYMENTS'),
+        'ledger' => array('module' => 'osbb5ledger', 'option' => 'OSBB_MENU_LEDGER'),
+        'help' => array('module' => 'osbb6help', 'option' => 'OSBB_MENU_HELP'),
+        'contacts' => array('module' => 'osbb7contacts', 'option' => 'OSBB_MENU_CONTACTS'),
+        'auto' => array('module' => 'osbb8auto', 'option' => 'OSBB_MENU_AUTO'),
+    ));
+}
+
+/**
+ * Адрес страницы кабинета ОСББ
+ */
+function osbbc_url($page) {
+    $pages = osbbc_pages();
+    return ('?module=' . (isset($pages[$page]) ? $pages[$page]['module'] : 'osbb'));
+}
+
+/**
+ * Включена ли страница кабинета в config/userstats.ini
+ */
+function osbbc_pageEnabled($page) {
+    $pages = osbbc_pages();
+    if (!isset($pages[$page])) {
+        return (false);
+    }
+    if ($pages[$page]['option'] === '') {
+        return (true);
+    }
+    $config = @parse_ini_file('config/userstats.ini');
+    return (!empty($config[$pages[$page]['option']]));
+}
+
+/**
+ * Точка входа модулей кабинета ОСББ: определяет жильца и показывает страницу
  *
- * @param string $login
+ * @param string $page код страницы из osbbc_pages()
  *
  * @return void
  */
-function osbbc_render($login) {
+function osbbc_run($page) {
+    if (!osbbc_enabled()) {
+        show_window(__('Sorry'), __('This module is disabled'));
+        return;
+    }
+    $userIp = zbs_UserDetectIp('debug');
+    $userLogin = zbs_UserGetLoginByIp($userIp);
+    if (empty($userLogin)) {
+        return;
+    }
+    if (!osbbc_pageEnabled($page)) {
+        show_window(__('Sorry'), __('This module is disabled'));
+        return;
+    }
+    osbbc_render($userLogin, $page);
+}
+
+/**
+ * Способ оплаты по примечанию платежа
+ */
+function osbbc_paymentSource($note) {
+    $note = (string) $note;
+    if (strpos($note, 'OSBB BANK:') === 0) {
+        return (osbbc_t('src_bank'));
+    }
+    if (strpos($note, 'OP:') === 0) {
+        return (osbbc_t('src_online'));
+    }
+    return (osbbc_t('src_cash'));
+}
+
+/**
+ * Страница кабинета ОСББ
+ *
+ * @param string $login
+ * @param string $page код страницы из osbbc_pages()
+ *
+ * @return void
+ */
+function osbbc_render($login, $page = 'home') {
     $premise = osbbc_getPremise($login);
     if (empty($premise)) {
         show_window(osbbc_t('title'), osbbc_t('not_premise'));
@@ -270,130 +395,226 @@ function osbbc_render($login) {
         }
     }
 
-    // способы получения квитанций
+    // контакты и способы получения квитанций
     if (isset($_POST['osbbprefs'])) {
         $notice = osbbc_saveContacts($login, $_POST);
         $premise = osbbc_getPremise($login);
     }
 
+    // действия разделов общения: голос, обращение, автомобиль, документ
+    if (function_exists('osbbcm_handle')) {
+        $communityNotice = osbbcm_handle($login, $premise);
+        if ($communityNotice !== '') {
+            $notice = $communityNotice;
+        }
+    }
+    if ($notice !== '') {
+        show_window('', wf_tag('b') . osbbc_h($notice) . wf_tag('b', true));
+    }
+
     $agent = simple_query("SELECT * FROM `contrahens` WHERE `id`=" . osbbc_q($premise['agentid']));
     $category = simple_query("SELECT * FROM `osbb_categories` WHERE `id`=" . osbbc_q($premise['category_id']));
     $user = simple_query("SELECT `Cash` FROM `users` WHERE `login`=" . osbbc_q($login));
-    $realName = simple_query("SELECT `realname` FROM `realname` WHERE `login`=" . osbbc_q($login));
     $account = (!empty($premise['account'])) ? $premise['account'] : $login;
     $debt = empty($user) ? 0 : -osbbc_cents($user['Cash']);
-
-    // сведения о помещении
     $info = function ($label, $value) {
         return (wf_TableRow(wf_TableCell($label, '35%', 'row1') . wf_TableCell($value), 'row3'));
     };
-    $rows = $info(osbbc_t('osbb'), osbbc_h(empty($agent) ? '' : $agent['contrname']));
-    $rows .= $info(osbbc_t('account'), wf_tag('b') . osbbc_h($account) . wf_tag('b', true));
-    $rows .= $info(osbbc_t('address'), osbbc_h(osbbc_address($login)));
-    $rows .= $info(osbbc_t('name'), osbbc_h(empty($realName) ? '' : $realName['realname']));
-    $rows .= $info(osbbc_t('category'), osbbc_h(empty($category) ? '' : $category['name']));
-    $rows .= $info(osbbc_t('area'), osbbc_h($premise['area']));
-    if ($debt > 0) {
-        $rows .= $info(osbbc_t('debt'), wf_tag('b') . wf_tag('span', false, '', 'style="color:#b00000;"') . osbbc_money($debt) . wf_tag('span', true) . wf_tag('b', true));
-    } elseif ($debt < 0) {
-        $rows .= $info(osbbc_t('overpayment'), osbbc_money(-$debt));
-    } else {
-        $rows .= $info(osbbc_t('debt'), osbbc_t('no_debt'));
-    }
-    $body = '';
-    if ($notice !== '') {
-        $body .= wf_tag('p') . wf_tag('b') . osbbc_h($notice) . wf_tag('b', true) . wf_tag('p', true);
-    }
-    $body .= wf_TableBody($rows, '100%', 0, 'mobile-table');
-    show_window(osbbc_t('title'), $body);
+    $debtRow = function () use ($debt, $info) {
+        if ($debt > 0) {
+            return ($info(osbbc_t('debt'), wf_tag('b') . wf_tag('span', false, '', 'style="color:#b00000;"') . osbbc_money($debt) . wf_tag('span', true) . wf_tag('b', true)));
+        }
+        if ($debt < 0) {
+            return ($info(osbbc_t('overpayment'), osbbc_money(-$debt)));
+        }
+        return ($info(osbbc_t('debt'), osbbc_t('no_debt')));
+    };
 
-    // оплата
-    $pay = osbbc_h(osbbc_t('pay_hint')) . ': ' . wf_tag('b') . osbbc_h($account) . wf_tag('b', true);
-    $privatUrl = osbbc_privatUrl($premise['agentid'], $account, $debt);
-    if ($privatUrl !== '') {
-        $pay .= wf_tag('br') . wf_tag('br') . wf_Link($privatUrl, osbbc_t('pay_button'), false, 'ubButton', 'target="_blank" rel="noopener"');
-    }
-    show_window(osbbc_t('pay'), $pay);
+    if ($page == 'home') {
+        $realName = simple_query("SELECT `realname` FROM `realname` WHERE `login`=" . osbbc_q($login));
+        $rows = $info(osbbc_t('osbb'), osbbc_h(empty($agent) ? '' : $agent['contrname']));
+        $rows .= $info(osbbc_t('account'), wf_tag('b') . osbbc_h($account) . wf_tag('b', true));
+        $rows .= $info(osbbc_t('address'), osbbc_h(osbbc_address($login)));
+        $rows .= $info(osbbc_t('name'), osbbc_h(empty($realName) ? '' : $realName['realname']));
+        $rows .= $info(osbbc_t('category'), osbbc_h(empty($category) ? '' : $category['name']));
+        if (isset($premise['fixed_fee']) and (float) $premise['fixed_fee'] > 0) {
+            $rows .= $info(osbbc_t('fixed_fee'), osbbc_h($premise['fixed_fee']));
+        } else {
+            $rows .= $info(osbbc_t('area'), osbbc_h($premise['area']));
+        }
+        $rows .= $debtRow();
+        $body = wf_TableBody($rows, '100%', 0, 'mobile-table');
+        if ($debt > 0 and osbbc_pageEnabled('pay')) {
+            $body .= wf_tag('br') . wf_Link(osbbc_url('pay'), osbbc_t('pay_now'), false, 'ubButton');
+        }
+        show_window(osbbc_t('title'), $body);
 
-    // начисления
-    $charges = simple_queryall("SELECT * FROM `osbb_charges` WHERE `login`=" . osbbc_q($login) . " AND `type`<>'opening' AND `cancelled`=0 "
-            . "ORDER BY `period` DESC, `id` LIMIT 120");
-    if (empty($charges)) {
-        show_window(osbbc_t('charges'), osbbc_t('no_charges'));
-    } else {
-        $serviceName = empty($category) ? '' : $category['service_name'];
-        $cells = wf_TableCell(osbbc_t('month')) . wf_TableCell(osbbc_t('description')) . wf_TableCell(osbbc_t('amount')) . wf_TableCell(osbbc_t('receipt'));
-        $rows = wf_TableRow($cells, 'row1');
-        $shownPeriods = array();
-        foreach ($charges as $each) {
-            if ($each['type'] == 'regular') {
-                $description = $serviceName . ': ' . $each['base'] . ' ' . osbbc_t('sqm') . ' × ' . number_format((float) $each['rate'], 2, '.', '');
-            } else {
-                $description = osbbc_t($each['type']) . (($each['note'] !== '') ? ': ' . $each['note'] : '');
+        // связанные помещения: квартира и её кладовки
+        $rootLogin = (!empty($premise['parent_login'])) ? $premise['parent_login'] : $login;
+        $related = simple_queryall("SELECT `osbb_premises`.*, `users`.`Cash` FROM `osbb_premises` INNER JOIN `users` ON `users`.`login`=`osbb_premises`.`login` "
+                . "WHERE `osbb_premises`.`login`=" . osbbc_q($rootLogin) . " OR `osbb_premises`.`parent_login`=" . osbbc_q($rootLogin) . " ORDER BY `osbb_premises`.`id`");
+        if (!empty($related) and sizeof($related) > 1) {
+            $cells = wf_TableCell(osbbc_t('account')) . wf_TableCell(osbbc_t('address')) . wf_TableCell(osbbc_t('debt'));
+            $rows = wf_TableRow($cells, 'row1');
+            $total = 0;
+            foreach ($related as $each) {
+                $eachDebt = -osbbc_cents($each['Cash']);
+                $total += $eachDebt;
+                $rows .= wf_TableRow(wf_TableCell(osbbc_h(!empty($each['account']) ? $each['account'] : $each['login']))
+                        . wf_TableCell(osbbc_h(osbbc_address($each['login']))) . wf_TableCell(osbbc_money($eachDebt)), 'row3');
             }
-            $receiptLink = '';
-            if (!isset($shownPeriods[$each['period']])) {
-                $shownPeriods[$each['period']] = true;
-                $receiptLink = wf_Link('?module=osbb&receipt=' . $each['period'], osbbc_t('download'), false, '', 'target="_blank"');
+            $linked = wf_TableBody($rows, '100%', 0, 'mobile-table');
+            $linked .= wf_tag('b') . osbbc_t('total_debt') . ': ' . osbbc_money($total) . wf_tag('b', true);
+            show_window(osbbc_t('linked'), $linked);
+        }
+        // документы и справочник контактов
+        if (function_exists('osbbcm_render')) {
+            osbbcm_render($login, $premise, 'home');
+        }
+        return;
+    }
+
+    if ($page == 'pay') {
+        $rows = $info(osbbc_t('account'), wf_tag('b') . osbbc_h($account) . wf_tag('b', true));
+        $rows .= $info(osbbc_t('address'), osbbc_h(osbbc_address($login)));
+        $rows .= $debtRow();
+        $body = wf_TableBody($rows, '100%', 0, 'mobile-table');
+        $privatUrl = osbbc_privatUrl($premise['agentid'], $account, $debt);
+        if ($privatUrl !== '') {
+            $body .= wf_tag('br') . wf_Link($privatUrl, osbbc_t('pay_button'), false, 'ubButton', 'target="_blank" rel="noopener"') . wf_tag('br');
+        }
+        $body .= wf_tag('p') . osbbc_h(osbbc_t('pay_hint')) . ': ' . wf_tag('b') . osbbc_h($account) . wf_tag('b', true) . wf_tag('p', true);
+        show_window(osbbc_t('pay'), $body);
+        // реквизиты для перевода из любого банка
+        if (!empty($agent) and trim((string) $agent['bankacc']) !== '') {
+            $purpose = osbbc_t('purpose_text') . ', ' . osbbc_t('purpose_account') . ' ' . $account . ', ' . osbbc_address($login);
+            $rows = $info(osbbc_t('req_receiver'), osbbc_h($agent['contrname']));
+            $rows .= $info(osbbc_t('req_edrpou'), osbbc_h($agent['edrpo']));
+            $rows .= $info('IBAN', wf_tag('b') . osbbc_h($agent['bankacc']) . wf_tag('b', true));
+            if (trim((string) $agent['bankname']) !== '') {
+                $rows .= $info(osbbc_t('req_bank'), osbbc_h($agent['bankname']));
             }
-            $cells = wf_TableCell($each['period']) . wf_TableCell(osbbc_h($description)) . wf_TableCell(osbbc_h($each['amount'])) . wf_TableCell($receiptLink);
-            $rows .= wf_TableRow($cells, 'row3');
+            $rows .= $info(osbbc_t('req_purpose'), osbbc_h($purpose));
+            $body = wf_TableBody($rows, '100%', 0, 'mobile-table') . wf_tag('p') . osbbc_t('req_hint') . wf_tag('p', true);
+            show_window(osbbc_t('requisites'), $body);
         }
-        show_window(osbbc_t('charges'), wf_TableBody($rows, '100%', 0, 'mobile-table'));
+        return;
     }
 
-    // оплаты
-    $payments = simple_queryall("SELECT `date`,`summ` FROM `payments` WHERE `login`=" . osbbc_q($login)
-            . " AND `note` NOT LIKE 'BALANCESET:%' AND `note` NOT LIKE 'MOCK:%' ORDER BY `id` DESC LIMIT 36");
-    if (empty($payments)) {
-        show_window(osbbc_t('payments'), osbbc_t('no_payments'));
-    } else {
-        $cells = wf_TableCell(osbbc_t('date')) . wf_TableCell(osbbc_t('amount'));
+    if ($page == 'payments') {
+        $payments = simple_queryall("SELECT `date`,`summ`,`note` FROM `payments` WHERE `login`=" . osbbc_q($login)
+                . " AND `note` NOT LIKE 'BALANCESET:%' AND `note` NOT LIKE 'MOCK:%' ORDER BY `date` DESC, `id` DESC LIMIT 120");
+        if (empty($payments)) {
+            show_window(osbbc_t('payments'), osbbc_t('no_payments'));
+        } else {
+            $cells = wf_TableCell(osbbc_t('date')) . wf_TableCell(osbbc_t('amount')) . wf_TableCell(osbbc_t('pay_source'));
+            $rows = wf_TableRow($cells, 'row1');
+            foreach ($payments as $each) {
+                $rows .= wf_TableRow(wf_TableCell(osbbc_h(date('d.m.Y', strtotime($each['date'])))) . wf_TableCell(osbbc_money(osbbc_cents($each['summ'])))
+                        . wf_TableCell(osbbc_h(osbbc_paymentSource($each['note']))), 'row3');
+            }
+            show_window(osbbc_t('payments'), wf_TableBody($rows, '100%', 0, 'mobile-table'));
+        }
+        return;
+    }
+
+    if ($page == 'ledger') {
+        // движение по месяцам: долг на начало, начислено, оплачено, долг на конец
+        $charged = array();
+        $opening = array();
+        $chargesRaw = simple_queryall("SELECT `period`,`type`,SUM(`amount`) AS `total` FROM `osbb_charges` WHERE `login`=" . osbbc_q($login)
+                . " AND `cancelled`=0 GROUP BY `period`, `type`='opening'");
+        if (!empty($chargesRaw)) {
+            foreach ($chargesRaw as $each) {
+                if ($each['type'] == 'opening') {
+                    $opening[$each['period']] = (isset($opening[$each['period']]) ? $opening[$each['period']] : 0) + osbbc_cents($each['total']);
+                } else {
+                    $charged[$each['period']] = (isset($charged[$each['period']]) ? $charged[$each['period']] : 0) + osbbc_cents($each['total']);
+                }
+            }
+        }
+        $paid = array();
+        $paidRaw = simple_queryall("SELECT DATE_FORMAT(`date`,'%Y-%m') AS `period`, SUM(CAST(`summ` AS DECIMAL(12,2))) AS `total` FROM `payments` WHERE `login`=" . osbbc_q($login)
+                . " AND `note` NOT LIKE 'BALANCESET:%' AND `note` NOT LIKE 'MOCK:%' GROUP BY `period`");
+        if (!empty($paidRaw)) {
+            foreach ($paidRaw as $each) {
+                $paid[$each['period']] = osbbc_cents($each['total']);
+            }
+        }
+        $periods = array_unique(array_merge(array_keys($charged), array_keys($opening), array_keys($paid)));
+        if (empty($periods)) {
+            show_window(osbbc_t('ledger'), osbbc_t('no_charges'));
+            return;
+        }
+        sort($periods);
+        $months = array();
+        $balance = 0;
+        $period = $periods[0];
+        $guard = 0;
+        while ($period <= date('Y-m') and $guard < 600) {
+            $open = $balance + (isset($opening[$period]) ? $opening[$period] : 0);
+            $in = isset($charged[$period]) ? $charged[$period] : 0;
+            $out = isset($paid[$period]) ? $paid[$period] : 0;
+            $balance = $open + $in - $out;
+            $months[$period] = array($open, $in, $out, $balance, isset($charged[$period]));
+            $period = date('Y-m', strtotime($period . '-01 +1 month'));
+            $guard++;
+        }
+        $cells = wf_TableCell(osbbc_t('month')) . wf_TableCell(osbbc_t('debt_start')) . wf_TableCell(osbbc_t('charged'))
+                . wf_TableCell(osbbc_t('paid')) . wf_TableCell(osbbc_t('debt_end')) . wf_TableCell(osbbc_t('receipt'));
         $rows = wf_TableRow($cells, 'row1');
-        foreach ($payments as $each) {
-            $rows .= wf_TableRow(wf_TableCell(osbbc_h(substr($each['date'], 0, 10))) . wf_TableCell(osbbc_money(osbbc_cents($each['summ']))), 'row3');
+        foreach (array_slice(array_reverse($months, true), 0, 36, true) as $month => $each) {
+            $receiptLink = $each[4] ? wf_Link(osbbc_url('ledger') . '&receipt=' . $month, osbbc_t('download'), false, '', 'target="_blank"') : '';
+            $rows .= wf_TableRow(wf_TableCell($month) . wf_TableCell(osbbc_money($each[0])) . wf_TableCell(osbbc_money($each[1]))
+                    . wf_TableCell(osbbc_money($each[2])) . wf_TableCell(wf_tag('b') . osbbc_money($each[3]) . wf_tag('b', true)) . wf_TableCell($receiptLink), 'row3');
         }
-        show_window(osbbc_t('payments'), wf_TableBody($rows, '100%', 0, 'mobile-table'));
+        $body = wf_TableBody($rows, '100%', 0, 'mobile-table') . wf_tag('p') . osbbc_t('ledger_note') . wf_tag('p', true);
+        show_window(osbbc_t('ledger'), $body);
+
+        // начисления подробно
+        $charges = simple_queryall("SELECT * FROM `osbb_charges` WHERE `login`=" . osbbc_q($login) . " AND `type`<>'opening' AND `cancelled`=0 "
+                . "ORDER BY `period` DESC, `id` LIMIT 120");
+        if (!empty($charges)) {
+            $serviceName = empty($category) ? '' : $category['service_name'];
+            $cells = wf_TableCell(osbbc_t('month')) . wf_TableCell(osbbc_t('description')) . wf_TableCell(osbbc_t('amount'));
+            $rows = wf_TableRow($cells, 'row1');
+            foreach ($charges as $each) {
+                if ($each['type'] == 'regular') {
+                    $description = ((float) $each['base'] > 0)
+                            ? $serviceName . ': ' . $each['base'] . ' ' . osbbc_t('sqm') . ' × ' . number_format((float) $each['rate'], 2, '.', '')
+                            : $serviceName;
+                } else {
+                    $description = osbbc_t($each['type']) . (($each['note'] !== '') ? ': ' . $each['note'] : '');
+                }
+                $rows .= wf_TableRow(wf_TableCell($each['period']) . wf_TableCell(osbbc_h($description)) . wf_TableCell(osbbc_h($each['amount'])), 'row3');
+            }
+            show_window(osbbc_t('charges'), wf_TableBody($rows, '100%', 0, 'mobile-table'));
+        }
+        return;
     }
 
-    // связанные помещения
-    $rootLogin = (!empty($premise['parent_login'])) ? $premise['parent_login'] : $login;
-    $related = simple_queryall("SELECT `osbb_premises`.*, `users`.`Cash` FROM `osbb_premises` INNER JOIN `users` ON `users`.`login`=`osbb_premises`.`login` "
-            . "WHERE `osbb_premises`.`login`=" . osbbc_q($rootLogin) . " OR `osbb_premises`.`parent_login`=" . osbbc_q($rootLogin) . " ORDER BY `osbb_premises`.`id`");
-    if (!empty($related) and sizeof($related) > 1) {
-        $cells = wf_TableCell(osbbc_t('account')) . wf_TableCell(osbbc_t('address')) . wf_TableCell(osbbc_t('debt'));
-        $rows = wf_TableRow($cells, 'row1');
-        $total = 0;
-        foreach ($related as $each) {
-            $eachDebt = -osbbc_cents($each['Cash']);
-            $total += $eachDebt;
-            $rows .= wf_TableRow(wf_TableCell(osbbc_h(!empty($each['account']) ? $each['account'] : $each['login']))
-                    . wf_TableCell(osbbc_h(osbbc_address($each['login']))) . wf_TableCell(osbbc_money($eachDebt)), 'row3');
-        }
-        $linked = wf_TableBody($rows, '100%', 0, 'mobile-table');
-        $linked .= wf_tag('b') . osbbc_t('total_debt') . ': ' . osbbc_money($total) . wf_tag('b', true);
-        show_window(osbbc_t('linked'), $linked);
+    if ($page == 'contacts') {
+        $contacts = osbbc_getContacts($login);
+        $inputs = wf_HiddenInput('osbbprefs', 'true');
+        $inputs .= wf_TextInput('mobile', osbbc_t('contacts_mobile') . ' (' . osbbc_t('contacts_mobile_hint') . ')', $contacts['mobile'], true, 18);
+        $inputs .= osbbc_t('contacts_messengers') . wf_tag('br');
+        $inputs .= wf_CheckInput('msg_viber', 'Viber', false, !empty($premise['msg_viber'])) . ' ';
+        $inputs .= wf_CheckInput('msg_telegram', 'Telegram', false, !empty($premise['msg_telegram'])) . ' ';
+        $inputs .= wf_CheckInput('msg_whatsapp', 'WhatsApp', true, !empty($premise['msg_whatsapp']));
+        $inputs .= wf_tag('br') . wf_TextInput('email', osbbc_t('contacts_email'), $contacts['email'], true, 30);
+        $inputs .= wf_tag('br') . wf_tag('b') . osbbc_t('receipts_delivery') . wf_tag('b', true) . wf_tag('br');
+        $inputs .= wf_CheckInput('notify_email', osbbc_t('by_email'), true, !empty($premise['notify_email']));
+        $inputs .= wf_CheckInput('notify_telegram', osbbc_t('by_telegram'), true, !empty($premise['notify_telegram']));
+        $inputs .= wf_Submit(osbbc_t('save'));
+        $body = wf_Form(osbbc_url('contacts'), 'POST', $inputs, '') . wf_tag('p') . osbbc_t('contacts_note') . wf_tag('p', true);
+        show_window(osbbc_t('my_contacts'), $body);
+        return;
     }
 
-    // объявления, опросы, обращения, должники, документы, контакты
+    // объявления, опросы, обращения, автомобили
     if (function_exists('osbbcm_render')) {
-        osbbcm_render($login, $premise);
+        osbbcm_render($login, $premise, $page);
     }
-
-    // контакты и получение квитанций
-    $contacts = osbbc_getContacts($login);
-    $inputs = wf_HiddenInput('osbbprefs', 'true');
-    $inputs .= wf_TextInput('mobile', osbbc_t('contacts_mobile') . ' (' . osbbc_t('contacts_mobile_hint') . ')', $contacts['mobile'], true, 18);
-    $inputs .= osbbc_t('contacts_messengers') . wf_tag('br');
-    $inputs .= wf_CheckInput('msg_viber', 'Viber', false, !empty($premise['msg_viber'])) . ' ';
-    $inputs .= wf_CheckInput('msg_telegram', 'Telegram', false, !empty($premise['msg_telegram'])) . ' ';
-    $inputs .= wf_CheckInput('msg_whatsapp', 'WhatsApp', true, !empty($premise['msg_whatsapp']));
-    $inputs .= wf_tag('br') . wf_TextInput('email', osbbc_t('contacts_email'), $contacts['email'], true, 30);
-    $inputs .= wf_tag('br') . wf_CheckInput('notify_email', osbbc_t('by_email'), true, !empty($premise['notify_email']));
-    $inputs .= wf_CheckInput('notify_telegram', osbbc_t('by_telegram'), true, !empty($premise['notify_telegram']));
-    $inputs .= wf_Submit(osbbc_t('save'));
-    $body = wf_Form('?module=osbb', 'POST', $inputs, '') . wf_tag('p') . osbbc_t('contacts_note') . wf_tag('p', true);
-    show_window(osbbc_t('delivery'), $body);
 }
 
 /**
@@ -496,7 +717,7 @@ if (osbbc_enabled() and isset($_POST['ulogin']) and isset($_POST['upassword'])
         if ($osbbcReal !== '') {
             setcookie('ulogin', $osbbcReal, time() + 2592000);
             setcookie('upassword', $osbbcHash, time() + 2592000);
-            header('Location: index.php?module=osbb');
+            header('Location: index.php');
             die();
         }
     }
@@ -523,8 +744,9 @@ if (osbbc_enabled() and isset($_COOKIE['ulogin']) and isset($_COOKIE['upassword'
     if ($osbbcIsHome and osbbc_checkAuth($osbbcLogin, $osbbcHash)) {
         $osbbcPremise = osbbc_getPremise($osbbcLogin);
         if (!empty($osbbcPremise)) {
-            header('Location: index.php?module=osbb');
-            die();
+            // главная страница кабинета показывает раздел ОСББ; модуль osbb возвращает пустой module,
+            // чтобы в меню был выделен пункт «Головна»
+            $_GET['module'] = 'osbb';
         }
     }
 }
