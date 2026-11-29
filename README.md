@@ -3,7 +3,7 @@
 Модуль «ОСББ» для биллинга [Ubilling](https://ubilling.net.ua/): учёт помещений нескольких ОСББ, начисление квартплаты и аренды кладовок, приём платежей, квитанции и отчёты.
 
 - [Техническое задание](docs/TZ-osbb-module.md)
-- [Установка](docs/INSTALL.md)
+- [Установка](docs/INSTALL.md); пошагово для Debian 13 — [docs/INSTALL-DEBIAN13.md](docs/INSTALL-DEBIAN13.md)
 - [Ввод в эксплуатацию](docs/GO-LIVE.md)
 
 ## Состояние

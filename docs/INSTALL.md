@@ -1,6 +1,6 @@
 # Установка модуля «ОСББ»
 
-Модуль ставится поверх работающего Ubilling 1.6.6 со Stargazer. Файлы ядра не изменяются; в `config/alter.ini` и `config/plugins.ini` дописываются строки.
+Модуль ставится поверх работающего Ubilling 1.6.6 со Stargazer. Пошаговая инструкция для Debian 13 — [INSTALL-DEBIAN13.md](INSTALL-DEBIAN13.md). Файлы ядра не изменяются; в `config/alter.ini` и `config/plugins.ini` дописываются строки.
 
 ## 1. Подготовка в Ubilling
 
