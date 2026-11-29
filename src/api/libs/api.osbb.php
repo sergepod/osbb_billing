@@ -1179,6 +1179,19 @@ class Osbb {
             }
             $rows .= $infoRow(__('Floor'), $this->h($premise['floor']));
         }
+        $phoneRow = simple_query("SELECT `mobile` FROM `phones` WHERE `login`=" . $this->q($login) . " LIMIT 1");
+        $emailRow = simple_query("SELECT `email` FROM `emails` WHERE `login`=" . $this->q($login) . " LIMIT 1");
+        $messengers = array();
+        if (!empty($premise)) {
+            foreach (array('msg_viber' => 'Viber', 'msg_telegram' => 'Telegram', 'msg_whatsapp' => 'WhatsApp') as $field => $name) {
+                if (!empty($premise[$field])) {
+                    $messengers[] = $name;
+                }
+            }
+        }
+        $mobile = empty($phoneRow) ? '' : (string) $phoneRow['mobile'];
+        $rows .= $infoRow(__('Mobile'), $this->h($mobile) . ((!empty($messengers) and $mobile !== '') ? ' (' . implode(', ', $messengers) . ')' : ''));
+        $rows .= $infoRow(__('Email'), $this->h(empty($emailRow) ? '' : $emailRow['email']));
         $result .= wf_TableBody($rows, '100%', '0', '');
 
         if (empty($premise)) {

@@ -90,7 +90,15 @@ function osbbc_t($key) {
             'no_payments' => 'Оплат ще немає',
             'linked' => 'Мої приміщення',
             'total_debt' => 'Загальний борг за всіма приміщеннями',
-            'delivery' => 'Отримання квитанцій',
+            'delivery' => 'Мої контакти та квитанції',
+            'contacts_mobile' => 'Мобільний телефон',
+            'contacts_mobile_hint' => 'наприклад 0671234567',
+            'contacts_messengers' => 'Цей номер є в месенджерах:',
+            'contacts_email' => 'Електронна пошта',
+            'contacts_bad_mobile' => 'Номер телефону не розпізнано. Вкажіть його у вигляді 0671234567 або +380671234567',
+            'contacts_bad_email' => 'Адресу електронної пошти не розпізнано',
+            'contacts_note' => 'Контакти бачить правління ОСББ. Сусідам вони не показуються. На цей номер надходять SMS від ОСББ.',
+            'contacts_email_needed' => 'Щоб отримувати квитанції поштою, вкажіть електронну пошту',
             'by_email' => 'Надсилати квитанції на електронну пошту',
             'by_telegram' => 'Надсилати квитанції в Telegram',
             'save' => 'Зберегти',
@@ -128,7 +136,15 @@ function osbbc_t($key) {
             'no_payments' => 'Оплат пока нет',
             'linked' => 'Мои помещения',
             'total_debt' => 'Общий долг по всем помещениям',
-            'delivery' => 'Получение квитанций',
+            'delivery' => 'Мои контакты и квитанции',
+            'contacts_mobile' => 'Мобильный телефон',
+            'contacts_mobile_hint' => 'например 0671234567',
+            'contacts_messengers' => 'Этот номер есть в мессенджерах:',
+            'contacts_email' => 'Электронная почта',
+            'contacts_bad_mobile' => 'Номер телефона не распознан. Укажите его в виде 0671234567 или +380671234567',
+            'contacts_bad_email' => 'Адрес электронной почты не распознан',
+            'contacts_note' => 'Контакты видит правление ОСББ. Соседям они не показываются. На этот номер приходят SMS от ОСББ.',
+            'contacts_email_needed' => 'Чтобы получать квитанции по почте, укажите электронную почту',
             'by_email' => 'Присылать квитанции на электронную почту',
             'by_telegram' => 'Присылать квитанции в Telegram',
             'save' => 'Сохранить',
@@ -256,12 +272,8 @@ function osbbc_render($login) {
 
     // способы получения квитанций
     if (isset($_POST['osbbprefs'])) {
-        $byEmail = (!empty($_POST['notify_email'])) ? 1 : 0;
-        $byTelegram = (!empty($_POST['notify_telegram'])) ? 1 : 0;
-        nr_query("UPDATE `osbb_premises` SET `notify_email`=" . osbbc_q($byEmail) . ", `notify_telegram`=" . osbbc_q($byTelegram)
-                . " WHERE `login`=" . osbbc_q($login));
+        $notice = osbbc_saveContacts($login, $_POST);
         $premise = osbbc_getPremise($login);
-        $notice = osbbc_t('saved');
     }
 
     $agent = simple_query("SELECT * FROM `contrahens` WHERE `id`=" . osbbc_q($premise['agentid']));
@@ -368,12 +380,105 @@ function osbbc_render($login) {
         osbbcm_render($login, $premise);
     }
 
-    // получение квитанций
+    // контакты и получение квитанций
+    $contacts = osbbc_getContacts($login);
     $inputs = wf_HiddenInput('osbbprefs', 'true');
-    $inputs .= wf_CheckInput('notify_email', osbbc_t('by_email'), true, !empty($premise['notify_email']));
+    $inputs .= wf_TextInput('mobile', osbbc_t('contacts_mobile') . ' (' . osbbc_t('contacts_mobile_hint') . ')', $contacts['mobile'], true, 18);
+    $inputs .= osbbc_t('contacts_messengers') . wf_tag('br');
+    $inputs .= wf_CheckInput('msg_viber', 'Viber', false, !empty($premise['msg_viber'])) . ' ';
+    $inputs .= wf_CheckInput('msg_telegram', 'Telegram', false, !empty($premise['msg_telegram'])) . ' ';
+    $inputs .= wf_CheckInput('msg_whatsapp', 'WhatsApp', true, !empty($premise['msg_whatsapp']));
+    $inputs .= wf_tag('br') . wf_TextInput('email', osbbc_t('contacts_email'), $contacts['email'], true, 30);
+    $inputs .= wf_tag('br') . wf_CheckInput('notify_email', osbbc_t('by_email'), true, !empty($premise['notify_email']));
     $inputs .= wf_CheckInput('notify_telegram', osbbc_t('by_telegram'), true, !empty($premise['notify_telegram']));
     $inputs .= wf_Submit(osbbc_t('save'));
-    show_window(osbbc_t('delivery'), wf_Form('?module=osbb', 'POST', $inputs, ''));
+    $body = wf_Form('?module=osbb', 'POST', $inputs, '') . wf_tag('p') . osbbc_t('contacts_note') . wf_tag('p', true);
+    show_window(osbbc_t('delivery'), $body);
+}
+
+/**
+ * Мобильный телефон и электронная почта жильца
+ */
+function osbbc_getContacts($login) {
+    $phone = simple_query("SELECT `mobile` FROM `phones` WHERE `login`=" . osbbc_q($login) . " LIMIT 1");
+    $email = simple_query("SELECT `email` FROM `emails` WHERE `login`=" . osbbc_q($login) . " LIMIT 1");
+    return (array('mobile' => empty($phone) ? '' : (string) $phone['mobile'], 'email' => empty($email) ? '' : (string) $email['email']));
+}
+
+/**
+ * Приводит мобильный номер к виду +380XXXXXXXXX (иностранный — к +цифрам).
+ * Пустая строка — номер не указан; false — номер не распознан.
+ */
+function osbbc_normalizeMobile($raw) {
+    $raw = trim((string) $raw);
+    if ($raw === '') {
+        return ('');
+    }
+    if (!preg_match('/^\+?[0-9 ()\-]{9,22}$/', $raw)) {
+        return (false);
+    }
+    $digits = preg_replace('/\D/', '', $raw);
+    if (strlen($digits) == 10 and $digits[0] == '0') {
+        return ('+38' . $digits);
+    }
+    if (strlen($digits) == 12 and substr($digits, 0, 3) == '380') {
+        return ('+' . $digits);
+    }
+    if (strlen($digits) >= 10 and strlen($digits) <= 15 and $raw[0] == '+' and substr($digits, 0, 3) != '380') {
+        return ('+' . $digits);
+    }
+    return (false);
+}
+
+/**
+ * Запись в журнал Ubilling от имени жильца
+ */
+function osbbc_log($login, $event) {
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+    nr_query("INSERT INTO `weblogs` (`date`,`admin`,`ip`,`event`) VALUES (" . osbbc_q(date('Y-m-d H:i:s')) . ",'guest'," . osbbc_q($ip) . ","
+            . osbbc_q(mb_substr($event, 0, 255, 'UTF-8')) . ")");
+}
+
+/**
+ * Сохраняет контакты жильца и способы получения квитанций. Возвращает сообщение для показа.
+ */
+function osbbc_saveContacts($login, $post) {
+    $mobile = osbbc_normalizeMobile(isset($post['mobile']) ? $post['mobile'] : '');
+    if ($mobile === false) {
+        return (osbbc_t('contacts_bad_mobile'));
+    }
+    $email = trim(isset($post['email']) && is_string($post['email']) ? $post['email'] : '');
+    if ($email !== '' and ( strlen($email) > 100 or ! filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        return (osbbc_t('contacts_bad_email'));
+    }
+    $old = osbbc_getContacts($login);
+    if ($mobile !== $old['mobile']) {
+        $exists = simple_query("SELECT `id` FROM `phones` WHERE `login`=" . osbbc_q($login) . " LIMIT 1");
+        if (empty($exists)) {
+            nr_query("INSERT INTO `phones` (`login`,`phone`,`mobile`) VALUES (" . osbbc_q($login) . ",''," . osbbc_q($mobile) . ")");
+        } else {
+            nr_query("UPDATE `phones` SET `mobile`=" . osbbc_q($mobile) . " WHERE `login`=" . osbbc_q($login));
+        }
+        osbbc_log($login, 'OSBB CABINET (' . $login . ') MOBILE `' . $old['mobile'] . '` TO `' . $mobile . '`');
+    }
+    if ($email !== $old['email']) {
+        $exists = simple_query("SELECT `id` FROM `emails` WHERE `login`=" . osbbc_q($login) . " LIMIT 1");
+        if (empty($exists)) {
+            nr_query("INSERT INTO `emails` (`login`,`email`) VALUES (" . osbbc_q($login) . "," . osbbc_q($email) . ")");
+        } else {
+            nr_query("UPDATE `emails` SET `email`=" . osbbc_q($email) . " WHERE `login`=" . osbbc_q($login));
+        }
+        osbbc_log($login, 'OSBB CABINET (' . $login . ') EMAIL `' . $old['email'] . '` TO `' . $email . '`');
+    }
+    $flags = array();
+    foreach (array('notify_email', 'notify_telegram', 'msg_viber', 'msg_telegram', 'msg_whatsapp') as $field) {
+        $flags[] = '`' . $field . '`=' . osbbc_q(empty($post[$field]) ? 0 : 1);
+    }
+    nr_query("UPDATE `osbb_premises` SET " . implode(', ', $flags) . " WHERE `login`=" . osbbc_q($login));
+    if (!empty($post['notify_email']) and $email === '') {
+        return (osbbc_t('contacts_email_needed'));
+    }
+    return (osbbc_t('saved'));
 }
 
 /*

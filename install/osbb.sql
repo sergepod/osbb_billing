@@ -373,3 +373,10 @@ DEALLOCATE PREPARE osbb_stmt;
 
 INSERT IGNORE INTO `osbb_categories` (`code`, `name`, `service_name`, `active`) VALUES
   ('contract', 'Договір (фіксована сума)', 'Плата за договором', 1);
+
+-- версия 1.12: мессенджеры жильца (номер телефона есть в Viber, Telegram, WhatsApp)
+SET @osbb_col = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'osbb_premises' AND column_name = 'msg_viber');
+SET @osbb_sql = IF(@osbb_col = 0, 'ALTER TABLE `osbb_premises` ADD COLUMN `msg_viber` tinyint(1) NOT NULL DEFAULT 0, ADD COLUMN `msg_telegram` tinyint(1) NOT NULL DEFAULT 0, ADD COLUMN `msg_whatsapp` tinyint(1) NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE osbb_stmt FROM @osbb_sql;
+EXECUTE osbb_stmt;
+DEALLOCATE PREPARE osbb_stmt;

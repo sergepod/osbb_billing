@@ -814,8 +814,10 @@ class OsbbCommunity extends OsbbExport {
         }
         $result .= wf_Link(self::URL_ME . '&action=dashboard', wf_img('skins/icon_stats.gif') . ' ' . __('OSBB dashboard'), false, 'ubButton');
         $newRequests = $this->countNewRequests();
-        $label = __('Residents') . (($newRequests > 0) ? ' (' . $newRequests . ')' : '');
-        $result .= wf_Link(self::URL_ME . '&action=community', wf_img('skins/icon_mail.gif') . ' ' . $label, false, 'ubButton');
+        $result .= wf_Link(self::URL_ME . '&action=community', wf_img('skins/icon_mail.gif') . ' ' . __('Residents'), false, 'ubButton');
+        // обращения жильцов — отдельной кнопкой; число новых выделено
+        $requestsLabel = __('Residents requests') . (($newRequests > 0) ? ' ' . wf_tag('b') . '(' . $newRequests . ' ' . __('new') . ')' . wf_tag('b', true) : '');
+        $result .= wf_Link(self::URL_ME . '&action=community&tab=requests', wf_img('skins/icon_mail.gif') . ' ' . $requestsLabel, false, 'ubButton');
         return ($result . $delimiter);
     }
 
