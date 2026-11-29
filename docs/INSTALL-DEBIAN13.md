@@ -31,16 +31,41 @@ grep -E '^\s*db\s*=' /var/www/html/billing/config/mysql.ini
 
 ```sh
 UB=/var/www/html/billing          # каталог Ubilling
-OP=/var/www/html/billing/openpayz # каталог OpenPayz
+OP=/var/www/html/openpayz         # каталог OpenPayz
 DB=stg                            # имя базы
 URL=http://127.0.0.1/billing      # адрес Ubilling с самого сервера
 ```
 
-Серийный номер Ubilling (он же ключ удалённого API) — в веб-интерфейсе «Про систему» или командой:
+Серийный номер Ubilling (он же ключ удалённого API) — в веб-интерфейсе «Про систему» или командой (копируйте её целиком, ничего не подставляя):
 
 ```sh
 mysql -Nse "SELECT value FROM ubstats WHERE \`key\`='ubid'" $DB
 ```
+
+Ключ даёт доступ к удалённому API Ubilling: не публикуйте его.
+
+### Если OpenPayz найден только в `docs/openpayz`
+
+Значит, OpenPayz ещё не развёрнут: в `docs/openpayz` лежит его дистрибутив из поставки Ubilling. Разверните его рядом с Ubilling и укажите те же доступы к базе и Stargazer, что у Ubilling:
+
+```sh
+cp -R $UB/docs/openpayz /var/www/html/openpayz
+OP=/var/www/html/openpayz
+# доступ к базе — из config/mysql.ini Ubilling (префикс op_ в OpenPayz не меняется)
+for k in server port username password db; do
+    line=$(grep -E "^$k\s*=" $UB/config/mysql.ini)
+    sed -i "s|^$k\s*=.*|$line|" $OP/config/mysql.ini
+done
+# пароль администратора Stargazer — из config/billing.ini Ubilling
+line=$(grep '^STG_PASSWD=' $UB/config/billing.ini)
+sed -i "s|^STG_PASSWD=.*|$line|" $OP/config/openpayz.ini
+chown -R www-data:www-data $OP
+grep -E '^(username|db)' $OP/config/mysql.ini; grep -c '^STG_PASSWD=' $OP/config/openpayz.ini
+```
+
+Если в пароле есть символы `|` или `&`, команды `sed` его исказят — тогда впишите значения вручную в `$OP/config/mysql.ini` (`username`, `password`, `db`) и `$OP/config/openpayz.ini` (`STG_PASSWD`).
+
+OpenPayz будет доступен по адресу `https://ваш-сервер/openpayz/`. Платежи проводятся сразу при поступлении (`OP_HIGHLOAD_ENABLE=0`), отдельной задачи в расписании не нужно.
 
 ## 3. PHP
 
@@ -158,7 +183,7 @@ openssl rand -hex 24   # секрет — по одному на каждое О
 В `config.php` для каждого ОСББ — его ID контрагента и секрет. Банку передаётся адрес:
 
 ```
-https://ваш-сервер/<путь к OpenPayz>/frontend/osbbprivat/?agent=ID_ОСББ&key=СЕКРЕТ
+https://ваш-сервер/openpayz/frontend/osbbprivat/?agent=ID_ОСББ&key=СЕКРЕТ
 ```
 
 Только HTTPS. Сертификат: `apt install certbot python3-certbot-apache && certbot --apache`.
