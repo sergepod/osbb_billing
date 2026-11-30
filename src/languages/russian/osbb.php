@@ -473,3 +473,7 @@ $lang['def']['All four files in a ZIP archive'] = 'Все четыре файл�
 $lang['def']['Files are XLSX with headers in the first row. They load into BAS Accounting with the standard processing «Завантаження даних з табличного документа». Balance: debt is positive, overpayment is negative. Payments in the register are also present in the bank statement loaded into BAS: use the register to see who paid, not to post payments a second time'] = 'Файлы XLSX, заголовки в первой строке. В BAS Бухгалтерія загружаются штатной обработкой «Завантаження даних з табличного документа». Сальдо: долг со знаком «+», переплата со знаком «−». Оплаты из реестра уже есть в банковской выписке, загруженной в BAS: реестр показывает, кто заплатил, проводить эти оплаты второй раз не нужно';
 $lang['def']['Residents requests'] = 'Обращения жильцов';
 $lang['def']['new'] = 'новых';
+$lang['def']['Already posted as online payment'] = 'Уже зачислено онлайн-оплатой';
+$lang['def']['online payments for'] = 'онлайн-оплаты за';
+$lang['def']['pcs.'] = 'шт.';
+$lang['def']['Money for online payments already posted by OpenPayz is skipped by default'] = 'Поступления за онлайн-оплаты, уже зачисленные через OpenPayz, по умолчанию пропускаются, чтобы не зачислить их дважды.';

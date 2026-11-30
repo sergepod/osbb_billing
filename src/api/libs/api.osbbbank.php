@@ -464,45 +464,103 @@ class OsbbBank extends OsbbCommunity {
     }
 
     /**
-     * Ищет уже зачисленные платежи, похожие на операции выписки: то же помещение, та же сумма, близкая дата.
-     * Так находятся платежи, которые банк уже передал онлайн.
+     * Ищет операции выписки, которые, похоже, уже зачислены другим путём.
+     *
+     * Онлайн-оплата (OpenPayz, примечание «OP:…») зачисляется сразу, а деньги приходят на счёт ОСББ позже
+     * и попадают в выписку. Такие операции распознаются двумя способами:
+     * - поштучно: тот же лицевой счёт, та же сумма, онлайн-оплата за несколько дней до операции;
+     * - одной суммой: операция без лицевого счёта равна сумме онлайн-оплат ОСББ за один день
+     *   (банк перечисляет оплаты за день одним платежом по реестру).
+     * Остальные совпадения по лицевому счёту, сумме и дате — возможный повтор, решает оператор.
      *
      * @param array $rows операции
+     * @param int $agentId ОСББ
+     * @param array $premises помещения ОСББ, ключ — логин
      *
-     * @return array id операции => описание платежа
+     * @return array id операции => array('text' => описание, 'online' => bool)
      */
-    protected function findBankDuplicates($rows) {
+    protected function findBankDuplicates($rows, $agentId = 0, $premises = array()) {
         $result = array();
         $logins = array();
+        $minTime = 0;
         foreach ($rows as $each) {
-            if ($each['status'] == 'new' and $each['login'] !== '') {
+            if ($each['status'] != 'new') {
+                continue;
+            }
+            if ($each['login'] !== '') {
                 $logins[$each['login']] = $this->q($each['login']);
             }
+            $opTime = strtotime($each['op_date']);
+            if ($minTime == 0 or $opTime < $minTime) {
+                $minTime = $opTime;
+            }
         }
-        if (empty($logins)) {
-            return ($result);
-        }
-        $payments = simple_queryall("SELECT `id`,`login`,`date`,`summ`,`note` FROM `payments` WHERE `login` IN (" . implode(',', $logins) . ") AND `summ`>0");
-        if (empty($payments)) {
+        if ($minTime == 0) {
             return ($result);
         }
         $used = array();
-        foreach ($rows as $rowId => $each) {
-            if ($each['status'] != 'new' or $each['login'] === '') {
-                continue;
+
+        // поштучно: сначала онлайн-оплаты, затем остальные платежи
+        if (!empty($logins)) {
+            $payments = simple_queryall("SELECT `id`,`login`,`date`,`summ`,`note` FROM `payments` WHERE `login` IN (" . implode(',', $logins) . ") AND `summ`>0 "
+                    . "AND `date`>=" . $this->q(date('Y-m-d', $minTime - self::BANK_DUPLICATE_DAYS * 86400)) . " ORDER BY (`note` LIKE 'OP:%') DESC, `date`");
+            if (!empty($payments)) {
+                foreach ($rows as $rowId => $each) {
+                    if ($each['status'] != 'new' or $each['login'] === '') {
+                        continue;
+                    }
+                    $opTime = strtotime($each['op_date']);
+                    foreach ($payments as $payment) {
+                        if ($payment['login'] !== $each['login'] or isset($used[$payment['id']])) {
+                            continue;
+                        }
+                        if (self::sqlCents($payment['summ']) != self::sqlCents($each['amount'])) {
+                            continue;
+                        }
+                        $online = (strpos((string) $payment['note'], 'OP:') === 0);
+                        $delta = strtotime($payment['date']) - $opTime;
+                        // онлайн-оплата всегда раньше поступления денег; прочие — в обе стороны
+                        $fits = $online ? ($delta <= 86400 and $delta >= -self::BANK_DUPLICATE_DAYS * 86400) : (abs($delta) <= self::BANK_DUPLICATE_DAYS * 86400);
+                        if ($fits) {
+                            $used[$payment['id']] = true;
+                            $text = substr($payment['date'], 0, 16) . ' ' . $payment['summ'] . ($online ? ' (' . substr($payment['note'], 3) . ')' : '');
+                            $result[$rowId] = array('text' => $text, 'online' => $online);
+                            break;
+                        }
+                    }
+                }
             }
-            $opTime = strtotime($each['op_date']);
-            foreach ($payments as $payment) {
-                if ($payment['login'] !== $each['login'] or isset($used[$payment['id']])) {
+        }
+
+        // одной суммой: онлайн-оплаты помещений ОСББ по дням
+        if (!empty($premises)) {
+            $quoted = array();
+            foreach ($premises as $login => $each) {
+                $quoted[] = $this->q($login);
+            }
+            $daily = simple_queryall("SELECT DATE(`date`) AS `day`, COUNT(*) AS `cnt`, SUM(CAST(`summ` AS DECIMAL(12,2))) AS `total` FROM `payments` "
+                    . "WHERE `login` IN (" . implode(',', $quoted) . ") AND `summ`>0 AND `note` LIKE 'OP:%' "
+                    . "AND `date`>=" . $this->q(date('Y-m-d', $minTime - (self::BANK_DUPLICATE_DAYS + 4) * 86400)) . " GROUP BY DATE(`date`)");
+            $days = array();
+            if (!empty($daily)) {
+                foreach ($daily as $each) {
+                    $days[$each['day']] = $each;
+                }
+            }
+            foreach ($rows as $rowId => $each) {
+                if ($each['status'] != 'new' or isset($result[$rowId]) or $each['matched'] == 'account') {
                     continue;
                 }
-                if (self::sqlCents($payment['summ']) != self::sqlCents($each['amount'])) {
-                    continue;
-                }
-                if (abs(strtotime($payment['date']) - $opTime) <= self::BANK_DUPLICATE_DAYS * 86400) {
-                    $used[$payment['id']] = true;
-                    $result[$rowId] = substr($payment['date'], 0, 10) . ' ' . $payment['summ'];
-                    break;
+                $amount = self::sqlCents($each['amount']);
+                $opTime = strtotime(substr($each['op_date'], 0, 10));
+                // банк перечисляет оплаты за день в следующие рабочие дни
+                for ($back = 0; $back <= self::BANK_DUPLICATE_DAYS + 4; $back++) {
+                    $day = date('Y-m-d', $opTime - $back * 86400);
+                    if (isset($days[$day]) and ! isset($used['day' . $day]) and self::sqlCents($days[$day]['total']) == $amount) {
+                        $used['day' . $day] = true;
+                        $result[$rowId] = array('text' => __('online payments for') . ' ' . date('d.m.Y', strtotime($day)) . ': ' . $days[$day]['cnt'] . ' ' . __('pcs.'), 'online' => true);
+                        break;
+                    }
                 }
             }
         }
@@ -751,7 +809,7 @@ class OsbbBank extends OsbbCommunity {
         $rows = $this->getBankRows($statementId);
         $premises = $this->getBankPremises($agentId);
         $allAddress = zb_AddressGetFulladdresslist();
-        $duplicates = $this->findBankDuplicates($rows);
+        $duplicates = $this->findBankDuplicates($rows, $agentId, $premises);
         $matchNames = $this->bankMatchNames();
         $agentName = isset($this->agents[$agentId]) ? $this->agents[$agentId]['contrname'] : $agentId;
 
@@ -809,6 +867,9 @@ class OsbbBank extends OsbbCommunity {
                 $default = 'keep';
                 if ($each['status'] == 'skipped') {
                     $default = 'skip';
+                } elseif (isset($duplicates[$rowId]) and $duplicates[$rowId]['online']) {
+                    // уже зачислено онлайн-оплатой: повторно не зачислять
+                    $default = 'skip';
                 } elseif ($each['matched'] == 'account' and ! isset($duplicates[$rowId])) {
                     $default = 'post';
                 }
@@ -820,7 +881,8 @@ class OsbbBank extends OsbbCommunity {
                 }
             }
             if (isset($duplicates[$rowId])) {
-                $how .= wf_tag('br') . wf_tag('b') . __('Looks already posted') . ': ' . $this->h($duplicates[$rowId]) . wf_tag('b', true);
+                $label = $duplicates[$rowId]['online'] ? __('Already posted as online payment') : __('Looks already posted');
+                $how .= wf_tag('br') . wf_tag('b') . $label . ': ' . $this->h($duplicates[$rowId]['text']) . wf_tag('b', true);
                 $rowClass = 'row2';
             }
             $cells = wf_TableCell($this->h(substr($each['op_date'], 0, 16))) . wf_TableCell(wf_tag('b') . self::centsToStr(self::sqlCents($each['amount'])) . wf_tag('b', true));
@@ -832,7 +894,7 @@ class OsbbBank extends OsbbCommunity {
         if ($canPost and ( $counts['new'] > 0 or $counts['skipped'] > 0 or $editable > 0)) {
             $inputs = wf_HiddenInput('osbbbankprocess', intval($statementId)) . $table . wf_tag('br') . wf_Submit(__('Apply decisions'));
             $result .= wf_Form(self::URL_ME . '&action=bank&statement=' . intval($statementId), 'POST', $inputs, '');
-            $result .= wf_tag('p') . __('Payments recognized by account number are posted by default. For the rest, check or type the account number and choose to post. The payment gets the date of the bank operation') . ' ' . __('A comment to the payment can be corrected within one hour after posting') . wf_tag('p', true);
+            $result .= wf_tag('p') . __('Payments recognized by account number are posted by default. For the rest, check or type the account number and choose to post. The payment gets the date of the bank operation') . ' ' . __('Money for online payments already posted by OpenPayz is skipped by default') . ' ' . __('A comment to the payment can be corrected within one hour after posting') . wf_tag('p', true);
         } else {
             $result .= $table;
         }
