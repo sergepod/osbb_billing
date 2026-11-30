@@ -63,7 +63,7 @@ function osbbc_cents($value) {
 /**
  * Названия пунктов меню кабинета ОСББ на языке, выбранном жильцом.
  * В config/modules.d/osbb* в NAME записан ключ (OSBB_MENU_NEWS …), меню переводит его через __().
- * Языки без своего перевода получают английские названия.
+ * Переведено на все языки кабинета; язык, добавленный позже, получит английские названия.
  */
 function osbbc_menuTranslate() {
     global $langglobal, $lang;
@@ -71,6 +71,12 @@ function osbbc_menuTranslate() {
         'ukrainian' => array('Оголошення', 'Опитування', 'Онлайн платежі', 'Оплати', 'Рух коштів', 'Допомога', 'Мої контакти', 'Авто'),
         'russian' => array('Объявления', 'Опросы', 'Онлайн платежи', 'Оплаты', 'Движение средств', 'Помощь', 'Мои контакты', 'Авто'),
         'english' => array('Announcements', 'Polls', 'Online payments', 'Payments', 'Account statement', 'Help', 'My contacts', 'Vehicles'),
+        'spanish' => array('Anuncios', 'Encuestas', 'Pagos en línea', 'Pagos', 'Movimientos de cuenta', 'Ayuda', 'Mis contactos', 'Vehículos'),
+        'belarusian' => array('Абвесткі', 'Апытанні', 'Анлайн-плацяжы', 'Аплаты', 'Рух сродкаў', 'Дапамога', 'Мае кантакты', 'Аўто'),
+        'bulgarian' => array('Обяви', 'Анкети', 'Онлайн плащания', 'Плащания', 'Движение на средствата', 'Помощ', 'Моите контакти', 'Автомобили'),
+        'georgian' => array('განცხადებები', 'გამოკითხვები', 'ონლაინ გადახდები', 'გადახდები', 'თანხების მოძრაობა', 'დახმარება', 'ჩემი კონტაქტები', 'ავტომობილები'),
+        'hungarian' => array('Hirdetmények', 'Szavazások', 'Online fizetés', 'Befizetések', 'Pénzmozgás', 'Súgó', 'Elérhetőségeim', 'Járművek'),
+        'romanian' => array('Anunțuri', 'Sondaje', 'Plăți online', 'Plăți', 'Mișcarea fondurilor', 'Ajutor', 'Contactele mele', 'Vehicule'),
     );
     $keys = array('OSBB_MENU_NEWS', 'OSBB_MENU_POLLS', 'OSBB_MENU_PAY', 'OSBB_MENU_PAYMENTS', 'OSBB_MENU_LEDGER', 'OSBB_MENU_HELP', 'OSBB_MENU_CONTACTS', 'OSBB_MENU_AUTO');
     $current = (isset($lang) and isset($names[$lang])) ? $names[$lang] : $names['english'];
