@@ -92,22 +92,10 @@ for skin in "$US_DIR"/skins/*/; do
     done
 done
 
-# русские названия пунктов меню
+# русские названия меню прежней версии скрипта: теперь меню переводит сам кабинет
 LANG_RU="$US_DIR/languages/russian/addons.php"
-if [ -d "$US_DIR/languages/russian" ] && ! grep -q "OSBB_MENU" "$LANG_RU" 2>/dev/null; then
-    [ -f "$LANG_RU" ] || echo '<?php' > "$LANG_RU"
-    cat >> "$LANG_RU" <<'PHPEOF'
-
-// OSBB_MENU: пункты меню кабинета ОСББ
-$lang['def']['Оголошення'] = 'Объявления';
-$lang['def']['Опитування'] = 'Опросы';
-$lang['def']['Онлайн платежі'] = 'Онлайн платежи';
-$lang['def']['Оплати'] = 'Оплаты';
-$lang['def']['Рух коштів'] = 'Движение средств';
-$lang['def']['Допомога'] = 'Помощь';
-$lang['def']['Мої контакти'] = 'Мои контакты';
-$lang['def']['Авто'] = 'Авто';
-PHPEOF
+if [ -f "$LANG_RU" ] && grep -q "OSBB_MENU: пункты меню" "$LANG_RU"; then
+    sed -i '/OSBB_MENU: пункты меню/,/\['"'"'Авто'"'"'\]/d' "$LANG_RU"
 fi
 
 echo "Кабинет переведён в режим ОСББ. Исходные настройки: $INI.before-osbb"

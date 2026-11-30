@@ -60,6 +60,30 @@ function osbbc_cents($value) {
 /**
  * Возвращает строку интерфейса на языке кабинета
  */
+/**
+ * Названия пунктов меню кабинета ОСББ на языке, выбранном жильцом.
+ * В config/modules.d/osbb* в NAME записан ключ (OSBB_MENU_NEWS …), меню переводит его через __().
+ * Языки без своего перевода получают английские названия.
+ */
+function osbbc_menuTranslate() {
+    global $langglobal, $lang;
+    $names = array(
+        'ukrainian' => array('Оголошення', 'Опитування', 'Онлайн платежі', 'Оплати', 'Рух коштів', 'Допомога', 'Мої контакти', 'Авто'),
+        'russian' => array('Объявления', 'Опросы', 'Онлайн платежи', 'Оплаты', 'Движение средств', 'Помощь', 'Мои контакты', 'Авто'),
+        'english' => array('Announcements', 'Polls', 'Online payments', 'Payments', 'Account statement', 'Help', 'My contacts', 'Vehicles'),
+    );
+    $keys = array('OSBB_MENU_NEWS', 'OSBB_MENU_POLLS', 'OSBB_MENU_PAY', 'OSBB_MENU_PAYMENTS', 'OSBB_MENU_LEDGER', 'OSBB_MENU_HELP', 'OSBB_MENU_CONTACTS', 'OSBB_MENU_AUTO');
+    $current = (isset($lang) and isset($names[$lang])) ? $names[$lang] : $names['english'];
+    if (!is_array($langglobal)) {
+        $langglobal = array();
+    }
+    foreach ($keys as $i => $key) {
+        $langglobal['def'][$key] = $current[$i];
+    }
+}
+
+osbbc_menuTranslate();
+
 function osbbc_t($key) {
     global $lang;
     static $dict = array(
